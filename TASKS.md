@@ -73,3 +73,8 @@ tags: []
 ## Concluídas recentemente
 - [x] 2026-11-16 · Análise dos 1.733 arquivos do zip e documentação dos 11 acompanhamentos.
 - [x] 2026-11-16 · Fase 0 + Fase 1: leitores xlsx/xls, banco, importadores (venda, retorno, Resumo, histórico), indicadores, app local, exportação estática, 6 testes, validação jan–nov/2026.
+
+## Agenda do admin (2026-11-30, branch `agenda-admin`)
+- [x] Tela `#/agenda` + card no Painel: dia a dia e fechamento com Em dia / Hoje / Atrasado / CRÍTICO / Aguardando (`docs/js/agenda*.js`, teste `code/tests_js/agenda.test.html`).
+- [ ] Confirmar os prazos do fechamento (5º/7º/8º/10º/15º dia útil) e os dias de Fill rate (sex) e Perdas (seg/qua/sex) depois do primeiro mês de uso.
+- [ ] Montadores: a lista de faltas e atestados vem do RH no fechamento; hoje é só um item do checklist (sem arquivo).

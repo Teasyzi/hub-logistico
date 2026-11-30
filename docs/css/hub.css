@@ -234,3 +234,16 @@ svg text.fr-pct{font-size:10px;font-weight:700}svg text.fr-pct.ok{fill:var(--goo
 .pd-mais{margin-top:16px}.pd-mais summary{cursor:pointer;font-weight:700;text-transform:uppercase;font-size:12px;margin-bottom:8px}.pd-mais .kv{max-width:620px}
 @media(max-width:1280px){.pd-planilha{grid-template-columns:minmax(0,1fr)}.pd-dir{order:-1;max-width:560px}}
 @media(max-width:520px){.pd-quatro{grid-template-columns:minmax(0,1fr)}}
+/* Agenda do admin */
+.ag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.4}
+.ag-critico{background:var(--badbg);color:var(--bad);font-weight:800;border:1px solid var(--bad)}
+.ag-atrasado{background:var(--midbg);color:var(--mid)}
+.ag-aguardando{background:var(--row);color:var(--ink2);border:1px dashed var(--axis)}
+.ag-hoje{color:var(--s2);border:1px solid var(--s2)}
+.ag-ok{background:var(--goodbg);color:var(--good)}
+.ag-prazo{background:var(--row);color:var(--ink2)}
+.ag-livre{color:var(--ink2);font-weight:400}
+.ag-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.ag-tab td{vertical-align:top}.ag-tab .btn{margin:2px 0}.ag-pre{font-size:12px}
+.ag-top{margin:4px 0 0;padding-left:18px}.ag-top li{margin:4px 0}
+.ag-card{margin-bottom:16px}

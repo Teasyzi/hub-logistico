@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testes Agenda do admin</title>
+<!-- Abrir servido por HTTP a partir da raiz do repo (code/tools/servir.ps1). Só datas sintéticas. -->
+<link rel="stylesheet" href="../../docs/css/hub.css">
+<body>
+<main><ul id="r"></ul><p id="fim">rodando…</p></main>
+<script type="module">
+const $r = document.getElementById('r');
+let ok_ = 0, falhas = 0;
+const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <small>${extra}</small>`}</li>`); };
+try {
+  const A = await import('../../docs/js/agenda.js?v=20261130-3');
+  const R = A.rotinaPorId, em = (iso, h = 12, m = 0) => { const [a, mm, d] = iso.split('-').map(Number); return new Date(a, mm - 1, d, h, m); };
+  const S = (id, dias, agora) => A.statusPeriodico(R[id], new Set(dias), agora);
+
+  ok('dia útil: sábado não, feriado 20/11 não, segunda sim', !A.diaUtil('2026-11-28') && !A.diaUtil('2026-11-20') && A.diaUtil('2026-11-30'));
+  ok('5º dia útil de dez/2026 = 07/12', A.enesimoDiaUtil('2026-12', 5) === '2026-12-07');
+  ok('7º dia útil de dez/2026 = 09/12', A.enesimoDiaUtil('2026-12', 7) === '2026-12-09');
+
+  let s = S('montagem', ['2026-11-27'], em('2026-11-30', 9));
+  ok('Montagem seg 9h, último envio sex: HOJE até 10h', s.status === 'hoje', JSON.stringify(s));
+  s = S('montagem', ['2026-11-27'], em('2026-11-30', 11));
+  ok('Montagem seg 11h sem envio: atrasado 1 dia', s.status === 'atrasado' && s.atraso === 1, JSON.stringify(s));
+  s = S('montagem', ['2026-11-27', '2026-11-30'], em('2026-11-30', 11));
+  ok('Montagem enviada hoje: em dia', s.status === 'ok', JSON.stringify(s));
+  s = S('montagem', ['2026-11-19'], em('2026-11-23', 9));
+  ok('feriado de 20/11 não conta: seg 9h = HOJE', s.status === 'hoje', JSON.stringify(s));
+  s = S('montagem', ['2026-11-28'], em('2026-11-30', 9));
+  ok('envio de sábado vale para a segunda', s.status === 'ok', JSON.stringify(s));
+
+  s = S('km', ['2026-11-27'], em('2026-11-30', 15));
+  ok('KM (dia todo) seg 15h: HOJE', s.status === 'hoje', JSON.stringify(s));
+  s = S('km', ['2026-11-25'], em('2026-11-30', 15));
+  ok('KM último qua 25: atrasado 2 dias (qui, sex)', s.status === 'atrasado' && s.atraso === 2, JSON.stringify(s));
+  s = S('km', ['2026-11-23'], em('2026-11-30', 15));
+  ok('KM último seg 23: CRÍTICO 4 dias úteis', s.status === 'critico' && s.atraso === 4 && /CRÍTICO – 4 dias úteis sem envio/.test(s.texto), JSON.stringify(s));
+
+  s = S('fillrate', ['2026-11-12'], em('2026-11-30', 15));
+  ok('Fill rate (sexta) enviado 12/11, perdeu 27/11 (20 é feriado): atrasado 1 dia', s.status === 'atrasado' && s.atraso === 1, JSON.stringify(s));
+  s = S('fillrate', ['2026-11-26'], em('2026-11-30', 15));
+  ok('Fill rate enviado na quinta vale pela sexta', s.status === 'ok', JSON.stringify(s));
+  s = S('fillrate', ['2026-11-13'], em('2026-11-30', 15));
+  ok('Fill rate perdeu 20 (feriado: não previsto) e 27: atrasado', s.status === 'atrasado', JSON.stringify(s));
+  s = S('fillrate', ['2026-11-06'], em('2026-11-30', 15));
+  ok('Fill rate perdeu 13 e 27: CRÍTICO', s.status === 'critico', JSON.stringify(s));
+
+  s = S('perdas', ['2026-11-26'], em('2026-11-30', 15));
+  ok('Perdas (seg/qua/sex): quinta vale pela sexta; segunda = HOJE', s.status === 'hoje', JSON.stringify(s));
+  s = S('perdas', ['2026-11-23'], em('2026-11-30', 15));
+  ok('Perdas último seg 23: perdeu qua e sex → CRÍTICO', s.status === 'critico', JSON.stringify(s));
+
+  s = S('montagem', [], em('2026-11-29', 15));
+  ok('domingo sem nada: atraso conta só dias úteis', ['critico', 'atrasado'].includes(s.status), JSON.stringify(s));
+
+  const rk = R.kpi;
+  s = A.statusFechamento(rk, '2026-11', null, em('2026-12-01'));
+  ok('KPI nov em 01/12: prazo 09/12', s.status === 'prazo' && s.prazo === '2026-12-09', JSON.stringify(s));
+  s = A.statusFechamento(rk, '2026-11', null, em('2026-12-09'));
+  ok('KPI no dia 09/12: vence hoje', s.status === 'hoje', JSON.stringify(s));
+  s = A.statusFechamento(rk, '2026-11', null, em('2026-12-14'));
+  ok('KPI em 14/12 sem publicar: CRÍTICO 3 dias', s.status === 'critico' && s.atraso === 3, JSON.stringify(s));
+  s = A.statusFechamento(rk, '2026-11', null, em('2026-12-14'), new Set(), ['Kardex VDER0002']);
+  ok('com pré-requisito pendente: aguardando', s.status === 'aguardando' && /Kardex/.test(s.texto), JSON.stringify(s));
+  s = A.statusFechamento(rk, '2026-11', em('2026-12-08'), em('2026-12-14'));
+  ok('publicado em 08/12: feito', s.status === 'ok', JSON.stringify(s));
+
+  // Agenda inteira: Montadores com faltas do RH pendente; folga marcada à mão vira dia sem expediente.
+  const ag = A.montarAgenda({ imports: [{ ac: 'km', tipo: 'km_rotas', dia: '2026-12-10' }], pubs: { kpi_publicado: { '2026-11': em('2026-12-04') } },
+    marcas: { 'folga|2026-12-11': { em: 1 }, [A.chaveFeito('agm', '2026-12-10')]: { em: 1 } } }, em('2026-12-14', 15));
+  const mont = ag.fechamento.find((x) => x.rotina.id === 'montadores'), kpi = ag.fechamento.find((x) => x.rotina.id === 'kpi');
+  const km = ag.diaADia.find((x) => x.rotina.id === 'km');
+  ok('montarAgenda: Montadores aguardando faltas do RH', mont.status === 'aguardando' && /faltas e atestados/.test(mont.texto), JSON.stringify(mont));
+  ok('montarAgenda: KPI publicado = feito', kpi.status === 'ok', JSON.stringify(kpi));
+  ok('montarAgenda: folga 11/12 não conta (KM em 10/12 → seg 14 = HOJE)', km.status === 'hoje', JSON.stringify(km));
+  ok('montarAgenda: resumo tem contadores', typeof ag.resumo.critico === 'number' && ag.mesFech === '2026-11');
+  const ag0 = A.montarAgenda({ imports: [], pubs: {}, marcas: {} }, em('2026-11-30', 15));
+  const kpi0 = ag0.fechamento.find((x) => x.rotina.id === 'kpi');
+  ok('em 30/11 o fechamento cobrado é o de nov (no prazo até 09/12), não o de out', ag0.mesFech === '2026-11' && kpi0.status === 'prazo' && kpi0.prazo === '2026-12-09', JSON.stringify(kpi0));
+  ok('ordem: CRÍTICO primeiro', A.ORDEM_STATUS[ag.diaADia[0].status] <= A.ORDEM_STATUS[ag.diaADia.at(-1).status]);
+} catch (e) { falhas++; $r.insertAdjacentHTML('beforeend', `<li>✕ FALHA erro: ${e.message}</li>`); }
+document.getElementById('fim').textContent = `${ok_} ok, ${falhas} falha(s)`;
+</script>
+</body>
+</html>

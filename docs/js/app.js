@@ -4,29 +4,30 @@ import { auth } from './firebase.js';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import * as D from './dados.js?v=20261130-2';
-import { lerArquivo, num } from './importar.js?v=20261130-2';
-import * as V from './views.js?v=20261130-2';
-import { hojeKM } from './km.js?v=20261130-2';
-import { rotearPerdas } from './perdas_telas.js?v=20261130-2';
-import { rotearRetorno } from './retorno_telas.js?v=20261130-2';
-import { rotearFR } from './fillrate_telas.js?v=20261130-2';
-import { rotearTX } from './transportes_telas.js?v=20261130-2';
-import { rotearGV } from './gestao_telas.js?v=20261130-2';
-import { rotearRP } from './reprog_telas.js?v=20261130-2';
-import { rotearKPI } from './kpi_telas.js?v=20261130-2';
-import { diasDoMes } from './calc.js?v=20261130-2';
-import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261130-2';
-import { exportarPES } from './exportar_pes.js?v=20261130-2';
-import { exportarMontagem } from './exportar_montagem.js?v=20261130-2';
-import { exportarKM } from './exportar_km.js?v=20261130-2';
-import { conectarModeloExportacao } from './modelos.js?v=20261130-2';
-import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261130-2';
-import { exportarMontadores } from './exportar_montadores.js?v=20261130-2';
-import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261130-2';
-import { baixarCargas } from './exportar_cargas.js?v=20261130-2';
-import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261130-2';
-import { leitoresPainel } from './dados_painel.js?v=20261130-2';
+import * as D from './dados.js?v=20261130-3';
+import { lerArquivo, num } from './importar.js?v=20261130-3';
+import * as V from './views.js?v=20261130-3';
+import { hojeKM } from './km.js?v=20261130-3';
+import { rotearPerdas } from './perdas_telas.js?v=20261130-3';
+import { rotearRetorno } from './retorno_telas.js?v=20261130-3';
+import { rotearFR } from './fillrate_telas.js?v=20261130-3';
+import { rotearTX } from './transportes_telas.js?v=20261130-3';
+import { rotearGV } from './gestao_telas.js?v=20261130-3';
+import { rotearRP } from './reprog_telas.js?v=20261130-3';
+import { rotearKPI } from './kpi_telas.js?v=20261130-3';
+import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261130-3';
+import { diasDoMes } from './calc.js?v=20261130-3';
+import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261130-3';
+import { exportarPES } from './exportar_pes.js?v=20261130-3';
+import { exportarMontagem } from './exportar_montagem.js?v=20261130-3';
+import { exportarKM } from './exportar_km.js?v=20261130-3';
+import { conectarModeloExportacao } from './modelos.js?v=20261130-3';
+import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261130-3';
+import { exportarMontadores } from './exportar_montadores.js?v=20261130-3';
+import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261130-3';
+import { baixarCargas } from './exportar_cargas.js?v=20261130-3';
+import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261130-3';
+import { leitoresPainel } from './dados_painel.js?v=20261130-3';
 
 const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
@@ -64,7 +65,7 @@ function historicoKM(importacoes, nome = 'KM') {
 const SUB_ADMIN = ['importar', 'parametros', 'publicar', 'digitacao', 'exportar', 'planejamento'];
 function destinoVisitante(hash) {
   const p = (hash.replace(/^#/, '') || '/').split('/').filter(Boolean), mes = p.map(mesP).find(Boolean) || mesAtual();
-  if (!p.length || ['acessos', 'montadores'].includes(p[0])) return '#/';
+  if (!p.length || ['acessos', 'montadores', 'agenda'].includes(p[0])) return '#/';
   if (!p.some((x) => SUB_ADMIN.includes(x))) return hash;
   const publico = {
     montagem: `#/montagem/resumo/${mes}`, pes: `#/pes/resumo/${mes}`, km: `#/km/resumo/${mes}`, cargas: '#/cargas/resumo',
@@ -777,6 +778,12 @@ async function telaMontadoresImportar() {
       }
     }
     catch (err) { out.innerHTML = `${erro(err)}<p class="small">Nenhum dado foi alterado neste lote.</p>`; e.target.disabled = false; return; }
+    // Log de importação (a Agenda do admin usa para saber que os Montadores foram enviados no dia).
+    try {
+      const datas = resultado.arquivos.map((x) => x.data).filter(Boolean).sort();
+      await D.registrarImportacao({ arquivo: resultado.arquivos.map((x) => x.arquivo).join(' | ').slice(0, 300), tipo: resultado.tipo === 'diaria' ? 'listas-trabalhadas' : 'planilha oficial',
+        linhas: resultado.total, periodo: datas.length ? `${V.fdata(datas[0])} a ${V.fdata(datas.at(-1))}` : '', avisos: resultado.novos?.length ? [`${resultado.novos.length} montador(es) novo(s) em observação`] : [], acompanhamento: 'montadores' });
+    } catch { /* o log não pode impedir a importação */ }
     const detalhes = resultado.arquivos.map((x) => `<tr><td class="t">${V.E(x.arquivo)}</td><td>${x.data ? V.fdata(x.data) : 'Planilha mensal'}</td><td class="t">${V.E(x.base || 'todas')}</td><td>${V.fi(x.linhas)}</td><td class="st ok">Validado</td></tr>`).join('');
     const tipo = resultado.tipo === 'diaria' ? `lote diário · ${V.fi(resultado.total)} registros` : `planilha oficial · ${V.fi(resultado.total)} registros e ${V.fi(resultado.pessoas)} pessoas no cadastro`;
     const copias = resultado.repetidos?.length ? ` Cópia(s) repetida(s) ignorada(s): ${V.E(resultado.repetidos.join(', '))}.` : '';
@@ -915,7 +922,8 @@ async function telaCargasPublicar(dataPedida) {
 
 // ---------------------------------------------------------------- painel principal e acessos (admin)
 async function telaPainel() {
-  html(painelPrincipal());
+  html(`<section class="bloco ag-card" id="agendaCard"><div class="faixa">Agenda do admin</div><div class="corpo"><p class="small">Montando a agenda…</p></div></section>${painelPrincipal()}`);
+  cardAgenda(document.getElementById('agendaCard'));
   ligarCopiarPainel($app);
   await preencherPainel($app, leitoresPainel(mesAtual()));
 }
@@ -1049,6 +1057,7 @@ async function rotear() {
       return html('<div class="card"><h1>Hub Logístico</h1><p>Abra o acompanhamento pelo link que você recebeu por e-mail.</p></div>');
     }
     if (p[0] === 'acessos') return await telaAcessos();
+    if (p[0] === 'agenda') return await rotearAgenda(p, { html, erro, estado, adminNaTela, mesAtual, mesP, ligarTopo });
     return telaPainel();
   } catch (e) {
     html(/permission/i.test(e?.message || '')

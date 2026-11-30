@@ -13,6 +13,11 @@ tags: []
 # HubLogistico — Changelog
 
 ## [Não lançado]
+### 2026-11-30 · Agenda do admin (?v=20261130-3)
+- Nova tela #/agenda e card no Painel principal (só admin): rotinas do dia a dia (diária, seg/qua/sex, semanal) e fechamento do mês anterior até o N-ésimo dia útil, com status Em dia / Hoje / Atrasado / CRÍTICO (3 dias úteis; Fill rate 5) / Aguardando (pré-requisito de terceiro não chegou).
+- Baixa automática pelo log de importação e pela publicação do mês; baixa manual (Feito hoje, Marcar feito, pré-requisitos, dias sem expediente) em estado/agenda_AAAA-MM, sem coleção nova.
+- Montadores passam a registrar a importação no log.
+- Cronograma combinado: CRONOGRAMA_Acompanhamentos_v2.csv (pasta Informações Logísticas, fora do repositório). Cobrança do fechamento começa em nov/2026.
 ### 2026-11-30 · correções rápidas da auditoria (`?v=20261130-2`)
 - KM: ajustes de rota reencontram a rota pela parte estável da chave (dia, carga, placa, seção) quando o km ou o motorista mudam na reimportação; os que não casam ficam como "sem rota", com aviso e botão Descartar, e "Salvar ajustes" não os apaga mais.
 - KPI e Gestão à vista: abrir a tela calcula o automático só para mostrar; ↻ Atualizar do Hub e Publicar gravam. Publicar sempre recalcula antes. Fonte que falha mantém os números gravados dela e aparece em aviso (antes o erro era engolido e os números sumiam).
