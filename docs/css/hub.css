@@ -245,5 +245,10 @@ svg text.fr-pct{font-size:10px;font-weight:700}svg text.fr-pct.ok{fill:var(--goo
 .ag-livre{color:var(--ink2);font-weight:400}
 .ag-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .ag-tab td{vertical-align:top}.ag-tab .btn{margin:2px 0}.ag-pre{font-size:12px}
+/* Central de Importação */
+.cm-tab td{vertical-align:top}.cm-tab .btn{margin:2px 0;white-space:nowrap}
+.cm-av{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--mid)}
+.cm-l-erro td:not([rowspan]){background:var(--badbg)}.cm-l-aviso td:not([rowspan]){background:var(--midbg)}
+.cm-l-erro .cm-av,.cm-l-aviso .cm-av{color:inherit}.cm-nota{color:var(--muted);margin-top:4px}
 .ag-top{margin:4px 0 0;padding-left:18px}.ag-top li{margin:4px 0}
 .ag-card{margin-bottom:16px}

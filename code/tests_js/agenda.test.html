@@ -12,7 +12,7 @@ const $r = document.getElementById('r');
 let ok_ = 0, falhas = 0;
 const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <small>${extra}</small>`}</li>`); };
 try {
-  const A = await import('../../docs/js/agenda.js?v=20261130-3');
+  const A = await import('../../docs/js/agenda.js?v=20261130-4');
   const R = A.rotinaPorId, em = (iso, h = 12, m = 0) => { const [a, mm, d] = iso.split('-').map(Number); return new Date(a, mm - 1, d, h, m); };
   const S = (id, dias, agora) => A.statusPeriodico(R[id], new Set(dias), agora);
 

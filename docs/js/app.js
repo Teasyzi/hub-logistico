@@ -4,30 +4,31 @@ import { auth } from './firebase.js';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import * as D from './dados.js?v=20261130-3';
-import { lerArquivo, num } from './importar.js?v=20261130-3';
-import * as V from './views.js?v=20261130-3';
-import { hojeKM } from './km.js?v=20261130-3';
-import { rotearPerdas } from './perdas_telas.js?v=20261130-3';
-import { rotearRetorno } from './retorno_telas.js?v=20261130-3';
-import { rotearFR } from './fillrate_telas.js?v=20261130-3';
-import { rotearTX } from './transportes_telas.js?v=20261130-3';
-import { rotearGV } from './gestao_telas.js?v=20261130-3';
-import { rotearRP } from './reprog_telas.js?v=20261130-3';
-import { rotearKPI } from './kpi_telas.js?v=20261130-3';
-import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261130-3';
-import { diasDoMes } from './calc.js?v=20261130-3';
-import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261130-3';
-import { exportarPES } from './exportar_pes.js?v=20261130-3';
-import { exportarMontagem } from './exportar_montagem.js?v=20261130-3';
-import { exportarKM } from './exportar_km.js?v=20261130-3';
-import { conectarModeloExportacao } from './modelos.js?v=20261130-3';
-import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261130-3';
-import { exportarMontadores } from './exportar_montadores.js?v=20261130-3';
-import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261130-3';
-import { baixarCargas } from './exportar_cargas.js?v=20261130-3';
-import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261130-3';
-import { leitoresPainel } from './dados_painel.js?v=20261130-3';
+import * as D from './dados.js?v=20261130-4';
+import { lerArquivo, num } from './importar.js?v=20261130-4';
+import * as V from './views.js?v=20261130-4';
+import { hojeKM } from './km.js?v=20261130-4';
+import { rotearPerdas } from './perdas_telas.js?v=20261130-4';
+import { rotearRetorno } from './retorno_telas.js?v=20261130-4';
+import { rotearFR } from './fillrate_telas.js?v=20261130-4';
+import { rotearTX } from './transportes_telas.js?v=20261130-4';
+import { rotearGV } from './gestao_telas.js?v=20261130-4';
+import { rotearRP } from './reprog_telas.js?v=20261130-4';
+import { rotearKPI } from './kpi_telas.js?v=20261130-4';
+import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261130-4';
+import { rotearCentral } from './central_telas.js?v=20261130-4';
+import { diasDoMes } from './calc.js?v=20261130-4';
+import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261130-4';
+import { exportarPES } from './exportar_pes.js?v=20261130-4';
+import { exportarMontagem } from './exportar_montagem.js?v=20261130-4';
+import { exportarKM } from './exportar_km.js?v=20261130-4';
+import { conectarModeloExportacao } from './modelos.js?v=20261130-4';
+import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261130-4';
+import { exportarMontadores } from './exportar_montadores.js?v=20261130-4';
+import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261130-4';
+import { baixarCargas } from './exportar_cargas.js?v=20261130-4';
+import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261130-4';
+import { leitoresPainel } from './dados_painel.js?v=20261130-4';
 
 const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
@@ -65,7 +66,7 @@ function historicoKM(importacoes, nome = 'KM') {
 const SUB_ADMIN = ['importar', 'parametros', 'publicar', 'digitacao', 'exportar', 'planejamento'];
 function destinoVisitante(hash) {
   const p = (hash.replace(/^#/, '') || '/').split('/').filter(Boolean), mes = p.map(mesP).find(Boolean) || mesAtual();
-  if (!p.length || ['acessos', 'montadores', 'agenda'].includes(p[0])) return '#/';
+  if (!p.length || ['acessos', 'montadores', 'agenda', 'central'].includes(p[0])) return '#/';
   if (!p.some((x) => SUB_ADMIN.includes(x))) return hash;
   const publico = {
     montagem: `#/montagem/resumo/${mes}`, pes: `#/pes/resumo/${mes}`, km: `#/km/resumo/${mes}`, cargas: '#/cargas/resumo',
@@ -922,7 +923,7 @@ async function telaCargasPublicar(dataPedida) {
 
 // ---------------------------------------------------------------- painel principal e acessos (admin)
 async function telaPainel() {
-  html(`<section class="bloco ag-card" id="agendaCard"><div class="faixa">Agenda do admin</div><div class="corpo"><p class="small">Montando a agenda…</p></div></section>${painelPrincipal()}`);
+  html(`<p><a class="btn" href="#/central">Central de Importação →</a> <span class="small">solte todos os arquivos do dia (fase 1: só análise)</span></p><section class="bloco ag-card" id="agendaCard"><div class="faixa">Agenda do admin</div><div class="corpo"><p class="small">Montando a agenda…</p></div></section>${painelPrincipal()}`);
   cardAgenda(document.getElementById('agendaCard'));
   ligarCopiarPainel($app);
   await preencherPainel($app, leitoresPainel(mesAtual()));
@@ -1058,6 +1059,7 @@ async function rotear() {
     }
     if (p[0] === 'acessos') return await telaAcessos();
     if (p[0] === 'agenda') return await rotearAgenda(p, { html, erro, estado, adminNaTela, mesAtual, mesP, ligarTopo });
+    if (p[0] === 'central') return await rotearCentral(p, { html, erro, estado, adminNaTela, mesAtual, mesP, ligarTopo });
     return telaPainel();
   } catch (e) {
     html(/permission/i.test(e?.message || '')

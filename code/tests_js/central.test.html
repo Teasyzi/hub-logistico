@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testes Central de Importação</title>
+<!-- Abrir servido por HTTP a partir da raiz do repo (code/tools/servir.ps1). Só planilhas sintéticas, sem nomes reais.
+     Com ?reais=<url1>|<url2>… também analisa arquivos reais (não versionados) e mostra a tabela de cada um. -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="../../docs/css/hub.css">
+<body>
+<main><ul id="r"></ul><p id="fim">rodando…</p><pre id="reais"></pre></main>
+<script type="module">
+const $r = document.getElementById('r');
+let ok_ = 0, falhas = 0;
+const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <small>${String(extra).replace(/</g, '&lt;')}</small>`}</li>`); };
+// "Arquivo" a partir de um workbook ou de um texto.
+const arqWB = (wb, name) => ({ name, arrayBuffer: async () => XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) });
+const arqTxt = (t, name) => ({ name, arrayBuffer: async () => new TextEncoder().encode(t).buffer });
+const livro = (abas) => { const wb = XLSX.utils.book_new(); for (const [n, aoa] of abas) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), n); return wb; };
+const J = (x) => JSON.stringify(x);
+try {
+  const C = await import('../../docs/js/central.js?v=20261130-4');
+  const I = await import('../../docs/js/importar.js?v=20261130-4');
+  const mes = '2026-11', op = { mes, hoje: '2026-11-30' };
+
+  // 1) Montagem das Cargas CB Norte: aba "03", cabeçalho na linha 4, KM na col. I (índice 8); uma seção de recarga.
+  const cabN = ['Rom', 'Descrição da Rota', 'Placa', 'Código do Veículo', 'Motorista', 'Ajudantes', 'Cubagem', 'x', 'KM'];
+  const montN = () => livro([['03', [[], [], [], cabN, ['1', 'ROTA A', 'abc1d23', 'C01', 'MOTORISTA A', 2, 10.5, null, 120],
+    [null, null, null, null, 'RECARGAS NA BASE'], ['2', 'ROTA B', 'DEF4G56', 'C02', 'MOTORISTA B', 1, 4, null, 30]]]]);
+  let a = await C.analisarArquivo(arqWB(montN(), 'MONTAGEM DAS CARGAS - CB NORTE - NOVEMBRO.xlsx'), op);
+  const km = a.destinos.find((d) => d.ac === 'km'), tx = a.destinos.find((d) => d.ac === 'transportes');
+  ok('Montagem Norte → montagem_da, vai para KM e 1x1', a.tipo === 'montagem_da' && km && tx && !km.erro && !tx.erro, J(a));
+  ok('KM: 2 rotas (1 fora de ROTAS DO DIA), NORTE, 03/11', km.linhas === 2 && /1 fora/.test(km.detalhe) && J(km.unidades) === '["NORTE"]' && J(km.dias) === '["2026-11-03"]', J(km));
+  ok('1x1: 1 carga (recarga fica de fora), NORTE, 03/11', tx.linhas === 1 && J(tx.unidades) === '["NORTE"]' && J(tx.dias) === '["2026-11-03"]', J(tx));
+  ok('Montagem: sem aviso de dias diferentes entre KM e 1x1', !km.avisos.length && !tx.avisos.some((x) => /só no/.test(x)), J([km.avisos, tx.avisos]));
+
+  // 2) Mês: o nome diz NOVEMBRO e a tela está em dezembro → os dois leitores vão para novembro, com aviso.
+  a = await C.analisarArquivo(arqWB(montN(), 'MONTAGEM DAS CARGAS - CB NORTE - NOVEMBRO.xlsx'), { ...op, mes: '2026-12' });
+  ok('Mês do nome do arquivo vale para KM e 1x1 (aviso)', a.destinos.every((d) => d.dias[0] === '2026-11-03') && a.avisos.some((x) => /indica 2026-11/.test(x)), J(a));
+
+  // 3) Resumo de Planejamento (Barreiras): Unidade em B7/C7, data em C8, cargas a partir da linha 11, km na col. K.
+  const rg = XLSX.utils.aoa_to_sheet([]);
+  XLSX.utils.sheet_add_aoa(rg, [['Unidade', 'CBAR'], [null, 46347]], { origin: 'B7' });
+  XLSX.utils.sheet_add_aoa(rg, [['Carga', 'Veiculo', 'Crachá', 'Nome Motorista', 'Área', 'Entregas']], { origin: 'B10' });
+  XLSX.utils.sheet_add_aoa(rg, [['AC0001', 'C0001', '1', 'MOTORISTA C', 'AREA', 3, null, null, null, 55]], { origin: 'B11' });
+  const res = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(res, rg, 'Resumo Geral');
+  XLSX.utils.book_append_sheet(res, XLSX.utils.aoa_to_sheet([['Unidade', 'Carga', 'Sequência']]), 'Paradas');
+  a = await C.analisarArquivo(arqWB(res, 'Resumo de Planejamento CBAR.xlsm'), op);
+  const dia = I.iso(46347);
+  ok('Resumo BA → resumo_dl, vai para Montagem e KM', a.tipo === 'resumo_dl' && J(a.destinos.map((d) => d.ac)) === '["montagem","km"]', J(a));
+  ok('Resumo: Montagem e KM leem Barreiras no mesmo dia', a.destinos.every((d) => !d.erro && J(d.unidades) === '["CBAR"]' && J(d.dias) === J([dia])), J(a.destinos));
+
+  // 4) REPROGRAMAÇÃO DIA A DIA tem abas "dd-mm" (o KM acharia que é montagem): tem que ir para o REPROG.
+  a = await C.analisarArquivo(arqWB(livro([['03-11', [['COD', 'CLIENTE'], [null, 'texto']]]]), 'REPROGRAMAÇÃO DIA A DIA.xlsx'), op);
+  ok('Dia a dia do REPROG → reprog_diaadia (KM ignorado)', a.tipo === 'reprog_diaadia' && a.destinos[0]?.ac === 'reprog' && a.ignorados.km, J(a));
+
+  // 5) TXT: VDPDR007 vai para o REPROG; os outros TXT são a listagem de abastecimentos do KM.
+  a = await C.analisarArquivo(arqTxt('VDPDR007  MOVIMENTO POR CLIENTE NO PERIODO\nPERIODO DE 03/11/2026 A 03/11/2026\n   1/0001 TOTAL PED./CLI.   10,00\n', 'REPROG N.TXT'), op);
+  ok('TXT VDPDR007 → REPROG (não KM)', a.tipo === 'vdpdr007' && a.destinos[0]?.ac === 'reprog', J(a));
+  a = await C.analisarArquivo(arqTxt("Placa\tData Abastec\tKm's Percorridos\tN. local atual\nABC1D23\t03/11/2026\t120\tMATRIZ\n", 'KMS.txt'), op);
+  ok('TXT de abastecimentos → KM, CB Norte, 03/11', a.tipo === 'abastecimentos' && a.destinos[0]?.ac === 'km' && J(a.destinos[0].unidades) === '["NORTE"]' && a.destinos[0].linhas === 1, J(a));
+
+  // 6) Abas "CB NORTE": a Insuficiência vai para o Fill rate; a planilha antiga de Retorno fica na aba do Retorno.
+  const frCab = ['DA', 'Categ Prod', 'Prod Descr', 'Data', 'Pedido Entregue', 'Falta de Estoque'];
+  a = await C.analisarArquivo(arqWB(livro([['CB NORTE', [frCab, ['CB NORTE', 'CERV', 'PRODUTO X', '03/11/2026', 100, 3]]]]), '11 - Insuficiência - Novembro.xlsx'), op);
+  ok('Insuficiência (aba CB NORTE) → Fill rate', a.tipo === 'insuficiencia' && a.destinos[0]?.ac === 'fillrate' && a.destinos[0].linhas === 1 && !a.ignorados.retorno, J(a));
+  const ret = Array.from({ length: 10 }, () => []); ret[4] = [null, null, null, null, 5000]; ret[7] = [null, null, 'MOTIVO 1', 12]; ret[8] = [null, null, 'TOTAL RETORNO', 12];
+  // A planilha real também traz uma base Transporte + Motivo Nome dos DLs (a Montagem a aceitaria): fica no Retorno.
+  const baseDL = [['Centro', 'Transporte', 'Tipo de transporte', 'Dt Remessa', 'Cliente', 'Motivo Nome', 'Retorno'], ['CBAR', '123', 'X', '03/10/2026', '1', 'MOTIVO', 'EXTERNO']];
+  a = await C.analisarArquivo(arqWB(livro([['CB NORTE', ret], ['Base', baseDL]]), '10. Retorno - Outubro.xlsx'), op);
+  ok('Planilha antiga de Retorno → só pela aba do Retorno (Montagem ignorada)', a.tipo === 'retorno_antiga' && a.soNaAba === 'retorno' && !a.destinos.length && a.ignorados.montagem === 'retorno', J(a));
+
+  // REPROG N e S do mesmo dia não são duplicados (unidade provisória pelo nome do arquivo).
+  const vdp = 'VDPDR007  MOVIMENTO POR CLIENTE NO PERIODO\nPERIODO DE 03/11/2026 A 03/11/2026\n   1/0001 TOTAL PED./CLI.   10,00\n';
+  const l2 = await C.analisarLote([arqTxt(vdp, 'REPROG N.TXT'), arqTxt(vdp, 'REPROG S.TXT')], op);
+  ok('REPROG N e S do mesmo dia: sem aviso de duplicado', l2.every((x) => !x.destinos[0].avisos.some((t) => /repete/.test(t))) && l2[1].destinos[0].unidades[0] === 'SUL', J(l2));
+
+  // 7) KPI do mês: vai para o KPI e para a Gestão à vista.
+  const kpi = XLSX.utils.aoa_to_sheet([]);
+  XLSX.utils.sheet_add_aoa(kpi, [['DL BARREIRAS'], ['DL JUAZEIRO']], { origin: 'C9' });
+  XLSX.utils.sheet_add_aoa(kpi, [['PERDAS DE ESTOQUE R$']], { origin: 'K18' });
+  const wbK = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wbK, kpi, 'LOGÍSTICA E DISTRIBUIÇÃO');
+  a = await C.analisarArquivo(arqWB(wbK, 'KPI Distribuição e Logística - Novembro.xlsx'), op);
+  ok('KPI → KPI e Gestão à vista, novembro', a.tipo === 'kpi_mes' && J(a.destinos.map((d) => d.ac)) === '["kpi","gestao"]' && a.destinos.every((d) => !d.erro && d.mes === '2026-11'), J(a));
+
+  // 8) Arquivo de nenhum acompanhamento.
+  a = await C.analisarArquivo(arqWB(livro([['Plan1', [['a', 'b'], [1, 2]]]]), 'qualquer.xlsx'), op);
+  ok('Arquivo desconhecido → não reconhecido, sem destino', !a.tipo && a.erro && !a.destinos.length, J(a));
+
+  // 9) Lote: o mesmo dia e unidade duas vezes no mesmo acompanhamento vira aviso.
+  const lote = await C.analisarLote([arqWB(montN(), 'MONTAGEM DAS CARGAS - CB NORTE - NOVEMBRO.xlsx'), arqWB(montN(), 'MONTAGEM DAS CARGAS - CB NORTE - NOVEMBRO (1).xlsx')], op);
+  ok('Lote: cópia do mesmo dia avisa uma vez em cada destino', lote[1].destinos.every((d) => d.avisos.filter((x) => /repete o que "MONTAGEM DAS CARGAS - CB NORTE - NOVEMBRO.xlsx"/.test(x)).length === 1) && !lote[0].destinos.some((d) => d.avisos.some((x) => /repete/.test(x))), J(lote[1].destinos));
+} catch (e) { ok(`erro inesperado: ${e.message}`, false, e.stack); }
+document.getElementById('fim').textContent = `${ok_} ok, ${falhas} falha(s)`;
+
+// Arquivos reais (opcional, não versionados): ?reais=/amostras/a.xlsx|/amostras/b.txt&mes=2026-11
+const q = new URLSearchParams(location.search);
+if (q.get('reais')) {
+  const C = await import('../../docs/js/central.js?v=20261130-4');
+  const urls = q.get('reais').split('|').filter(Boolean), out = [];
+  for (const u of urls) {
+    const r = await fetch(u);
+    if (!r.ok) { out.push({ arquivo: u, erro: `HTTP ${r.status}` }); continue; }
+    const buf = await r.arrayBuffer();
+    out.push(await C.analisarArquivo({ name: decodeURIComponent(u.split('/').pop()), arrayBuffer: async () => buf }, { mes: q.get('mes') || '2026-11' }));
+  }
+  C.avisosDoLote(out);
+  // Só o resumo (tipo, destinos, contagens, avisos): sem nomes de pessoas.
+  document.getElementById('reais').textContent = JSON.stringify(out.map((a) => ({ arquivo: a.arquivo, tipo: a.tipo, erro: a.erro, soNaAba: a.soNaAba, avisos: a.avisos, ignorados: a.ignorados,
+    destinos: a.destinos.map((d) => ({ ac: d.ac, unidades: d.unidades, de: d.dias[0], ate: d.dias.at(-1), nDias: d.dias.length, mes: d.mes, linhas: d.linhas, detalhe: d.detalhe, avisos: d.avisos, erro: d.erro })) })), null, 1);
+}
+</script>
