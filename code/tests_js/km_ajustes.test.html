@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testes KM: ajustes de rota depois de reimportar</title>
+<!-- Abrir servido por HTTP a partir da raiz do repo (code/tools/servir.ps1). Só dados sintéticos. -->
+<link rel="stylesheet" href="../../docs/css/hub.css">
+<body>
+<main><ul id="r"></ul><p id="fim">rodando…</p></main>
+<script type="module">
+const $r = document.getElementById('r');
+let ok_ = 0, falhas = 0;
+const ok = (nome, cond) => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}</li>`); };
+try {
+  const K = await import('../../docs/js/km.js?v=20261130-2');
+  const rota = (o) => ({ unidade: 'CBAR', data: '2026-11-10', carga: 'AC001', placa: '', motorista: 'FULANO A', km: 100, area: 'ROTA A', ...o });
+  const chave = (r) => K.chaveRotaKM(r);
+
+  // 1) Chave igual: o ajuste vale.
+  const r1 = rota();
+  let [a] = K.aplicarAjustesKM([r1], { CBAR: [{ chave: chave(r1), excluir: true }] });
+  ok('chave igual: ajuste aplicado', a.excluida === true && !a.chaveAnterior);
+
+  // 2) Reimportou com o km corrigido: reencontra pela parte estável (dia + carga + placa + seção).
+  const r2 = rota({ km: 120 });
+  [a] = K.aplicarAjustesKM([r2], { CBAR: [{ chave: chave(r1), excluir: true }] });
+  ok('km mudou: ajuste reencontrado', a.excluida === true && a.chaveAnterior === chave(r1));
+
+  // 3) Reimportou com o nome do motorista corrigido: também reencontra.
+  const r3 = rota({ motorista: 'FULANO A B' });
+  [a] = K.aplicarAjustesKM([r3], { CBAR: [{ chave: chave(r1), idaVolta: 0 }] });
+  ok('motorista mudou: ajuste reencontrado', a.idaManual === 0);
+
+  // 4) Duas rotas com o mesmo dia/carga/placa: não dá para saber qual é → órfão (não aplica em nenhuma).
+  const amb = [rota({ km: 130, area: 'X' }), rota({ km: 140, area: 'Y' })];
+  const c4 = K.casarAjustesKM(amb.map((r) => ({ unidade: r.unidade, chave: chave(r) })), { CBAR: [{ chave: chave(r1), excluir: true }] });
+  ok('ambíguo: fica órfão', c4.porChave.size === 0 && c4.orfaos.CBAR?.length === 1);
+
+  // 5) Rota sumiu do arquivo: o ajuste aparece como órfão na revisão do cálculo.
+  const outra = rota({ carga: 'AC999' });
+  const res = K.calcularKM({ mes: '2026-11', rotas: [outra], abastecimentos: [], ajustes: { CBAR: [{ chave: chave(r1), excluir: true }] }, hoje: '2026-11-30' });
+  ok('rota sumiu: revisao.ajustesOrfaos = 1', res.unidades.CBAR.revisao.ajustesOrfaos.length === 1);
+  ok('órfão não aplica em outra rota', !res.unidades.CBAR.revisao.excluidas);
+
+  // 6) O publicado não leva a revisão (nem os ajustes órfãos, que têm nome de motorista).
+  const pub = JSON.stringify(K.agregadoPublicado(res));
+  ok('publicado sem ajustes órfãos', !pub.includes('ajustesOrfaos') && !pub.includes('FULANO'));
+
+  // 7) Descrição do órfão para a tela.
+  const d = K.descreverAjusteKM({ chave: chave(r1), excluir: true, motorista: 'BELTRANO' });
+  ok('descrição do órfão', d.dia === '2026-11-10' && d.carga === 'AC001' && d.km === 100 && /excluir/.test(d.fez) && /BELTRANO/.test(d.fez));
+
+  // 8) Dois ajustes, um casa pela chave e outro pela parte estável, sem roubar a rota do primeiro.
+  const rA = rota({ carga: 'AC010' }), rB = rota({ carga: 'AC020', km: 55 });
+  const rB2 = rota({ carga: 'AC020', km: 60 });
+  const c8 = K.casarAjustesKM([rA, rB2].map((r) => ({ unidade: 'CBAR', chave: chave(r) })), { CBAR: [{ chave: chave(rA), excluir: true }, { chave: chave(rB), idaVolta: 10 }] });
+  ok('dois ajustes casados (exato + estável)', c8.porChave.size === 2 && !c8.orfaos.CBAR);
+
+  // 9) CPK herdado de outro mês aparece nos totais (para a tela avisar).
+  const r9 = K.calcularKM({ mes: '2026-12', rotas: [rota({ data: '2026-12-02' })], abastecimentos: [{ unidade: 'CBAR', data: '2026-12-02', km: 150, placa: '' }],
+    parametros: { CBAR: { cpk: 2.07, cpkHerdadoDe: '2026-11' } }, hoje: '2026-12-10' });
+  ok('CPK herdado nos totais', r9.unidades.CBAR.totais.cpk === 2.07 && r9.unidades.CBAR.totais.cpkHerdadoDe === '2026-11');
+  const r10 = K.calcularKM({ mes: '2026-12', rotas: [], abastecimentos: [], hoje: '2026-12-10' });
+  ok('dez/2026 sem CPK: custo nulo, sem herança inventada', r10.unidades.CBAR.totais.cpk == null && r10.unidades.CBAR.totais.cpkHerdadoDe == null);
+} catch (e) { falhas++; $r.insertAdjacentHTML('beforeend', `<li>✕ FALHA erro: ${e.message}</li>`); }
+document.getElementById('fim').textContent = `${ok_} ok, ${falhas} falha(s)`;
+</script>
+</body>
+</html>

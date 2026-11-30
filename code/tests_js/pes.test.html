@@ -45,7 +45,7 @@ try {
   const rv = lin(pm, 'ret_vol');
   ok('ret_vol real = total.ret_vol', perto(rv.real, m.total.ret_vol));
   ok('ret_vol 0,53% ≤ 1% bate, 100 pts', rv.bateu === true && rv.feitos === 100);
-  ok('ret_vol falta = 0,01·1500 − 8 = 7 cx', perto(rv.falta, 7) && rv.faltaUn === 'cx unit');
+  ok('ret_vol falta = 0,01·1500 − 8 = 7 cx', perto(rv.falta, 7) && rv.faltaUn === 'CX UNIT');
   const rvM = lin(P.placarPES(m, { metas: { ret_vol: 0.005 } }), 'ret_vol');
   ok('meta 0,5%: não bate, 0 pts, falta < 0', rvM.bateu === false && rvM.feitos === 0 && perto(rvM.falta, -0.5));
   ok('meta editada aparece na linha', rvM.meta === 0.005);

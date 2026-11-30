@@ -29,7 +29,7 @@ tags: []
   - **administrador**: documento `admins/{uid}`, criado só pelo console;
   - **leitores**: e-mails em `meta/acesso`, editados na página Acessos, e só leem o que foi publicado.
 - O administrador importa as planilhas no navegador (SheetJS), confere o rascunho, completa Parâmetros e Planejamento e clica em **Publicar**.
-- No Firestore vão só números e códigos (transporte, código do cliente, motivo), sem nomes.
+- No Firestore (só admin) ficam também nomes de motoristas e clientes, para a revisão. O que vai para os leitores (coleções `*_publicado`) não leva razão social nem placas; o 1x1 publicado leva o nome completo dos motoristas. **Nunca** copie dados do Firestore para arquivos versionados: o repositório é público.
 - Cálculos portados para JS (`docs/js/calc.js`) e validados contra o Python: 3.070 valores de out–nov/2026 iguais. A leitura das 6 planilhas de novembro também é idêntica.
 
 ## Como executar (versão local em Python)
@@ -71,6 +71,6 @@ Módulos (um por acompanhamento) em `MODULES/`: KPI, KM, Montagem de Cargas, Mon
 ## Código
 - Local: `code/` dentro deste projeto (`hub/` pacote, `hub.py` CLI, `tests/`). Sem `.md` lá dentro (o vault indexaria).
 - Banco e páginas geradas ficam na pasta `dados` do `hub.ini`, **fora do vault** (contêm nomes de clientes e motoristas).
-- Repositório git: https://github.com/Teasyzi/hub-logistico (**privado**, branch `main`). A raiz do repositório é esta pasta do projeto. O `.gitignore` bloqueia `hub.ini`, bancos, planilhas e páginas geradas.
+- Repositório git: https://github.com/Teasyzi/hub-logistico (**público**, branch `main`, publicado no GitHub Pages). A raiz do repositório é esta pasta do projeto. O `.gitignore` bloqueia `hub.ini`, bancos, planilhas e páginas geradas.
 - Atualizar o GitHub depois de mudanças (nesta pasta): `git add -A`, depois `git commit -m "mensagem"`, depois `git push`.
 - Origem dos dados: pasta de rede `Z:\OPERACIONAL\Logistica e Dist\Informações Logisticas\` (cópia analisada: `Downloads\Informações Logisticas.zip`, 2026-11-16).

@@ -1,11 +1,11 @@
 // Telas do Transportes 1x1: RESUMO (como a aba da planilha) e uma aba por unidade (indicador, por dia, por motorista e
 // a lista de cargas, que o leitor vê só para consulta e o admin confere e edita). ⚙ Particularidades: lista para os
 // supervisores, com o possível editável. As funções pagina* são puras (dados → HTML) e servem à prévia local.
-import { E, fi, fd, fp, fdata, nomeMes, seletorMes, mesesAdmin } from './views.js?v=20261130-1';
-import { UNIDADES_TX, DAS_TX, META_CUB_TX, FAIXA_ABONO_TX, lerArquivoTX, textoForaTX, resumoTX } from './transportes.js?v=20261130-1';
-import * as T from './dados_transportes.js?v=20261130-1';
-import { baixarTransportes } from './exportar_transportes.js?v=20261130-1';
-import * as D from './dados.js?v=20261130-1';
+import { E, fi, fd, fp, fdata, nomeMes, seletorMes, mesesAdmin, avisoPublicacao } from './views.js?v=20261130-2';
+import { UNIDADES_TX, DAS_TX, META_CUB_TX, FAIXA_ABONO_TX, lerArquivoTX, textoForaTX, resumoTX } from './transportes.js?v=20261130-2';
+import * as T from './dados_transportes.js?v=20261130-2';
+import { baixarTransportes } from './exportar_transportes.js?v=20261130-2';
+import * as D from './dados.js?v=20261130-2';
 
 const ABA_PADRAO = 'resumo';
 const f2 = (x) => fd(x, 2);
@@ -345,7 +345,8 @@ ${Object.values(r.unidades).some((d) => d.semCadastro?.length) ? '<p><button cla
         const n = await T.gravarCargasTX(x.unidade, x.cargas, f.name);
         const conta = x.cargas.filter((c) => !c.fora).length, fora = x.cargas.length - conta, sem = x.cargas.filter((c) => !c.fora && (!c.aj || c.cub == null)).length;
         const periodo = `${fdata(x.dias[0])} a ${fdata(x.dias.at(-1))}`;
-        await D.registrarImportacao({ arquivo: f.name, tipo: x.tipo, linhas: conta, periodo, acompanhamento: 'transportes' });
+        await D.registrarImportacao({ arquivo: f.name, tipo: x.tipo, linhas: conta, periodo, acompanhamento: 'transportes',
+          avisos: [...(x.avisos || []), ...(sem ? [`${sem} carga(s) sem ajudantes ou cubagem`] : [])] });
         ultimo = x.dias.at(-1).slice(0, 7); abaUlt = x.unidade;
         rows += `<tr><td class="t">${E(f.name)}</td><td class="t">${E(x.tipo)}</td><td class="t">${E(UNIDADES_TX[x.unidade])}</td><td class="t">${n} dia(s): ${periodo}</td><td>${fi(conta)}</td><td>${fi(fora)}</td><td>${fi(sem)}</td><td class="st ok">Importado</td></tr>`;
       } catch (e) { rows += `<tr><td class="t">${E(f.name)}</td><td colspan="7" class="st no">${E(e.message)}</td></tr>`; }
@@ -363,9 +364,10 @@ ${Object.values(r.unidades).some((d) => d.semCadastro?.length) ? '<p><button cla
 
 async function telaPublicar(ctx, mes) {
   const topo = await topoTX(ctx, 'publicar', mes, `Publicar · ${nomeMes(mes)}`), link = `${location.origin}${location.pathname}#/transportes/resumo/${mes}`;
-  ctx.html(`${topo}<p>Publica, das 4 unidades, o resumo, o indicador, os quadros por dia e por motorista e a lista das cargas que contam (com o nome completo dos motoristas). As marcas de abono, as observações, as cargas riscadas e as pendentes ficam só no rascunho.</p><p><a class="btn sec" href="#/transportes/resumo/${mes}">Conferir antes</a> <button class="btn" id="pub">Publicar 1x1 ${nomeMes(mes)}</button> <span id="msg"></span></p><h2>Link para enviar por e-mail</h2><p><input class="campo-link" type="text" readonly value="${E(link)}"> <button class="btn sec" id="copiar">Copiar</button></p>`);
+  const [pub, rasc] = await Promise.all([T.lerTXPublicado(mes), T.lerDadosTX(mes)]);
+  ctx.html(`${topo}${avisoPublicacao(pub.publicadoEm, rasc.atualizado)}<p>Publica, das 4 unidades, o resumo, o indicador, os quadros por dia e por motorista e a lista das cargas que contam (com o nome completo dos motoristas). As marcas de abono, as observações, as cargas riscadas e as pendentes ficam só no rascunho.</p><p><a class="btn sec" href="#/transportes/resumo/${mes}">Conferir antes</a> <button class="btn" id="pub">Publicar 1x1 ${nomeMes(mes)}</button> <span id="msg"></span></p><h2>Link para enviar por e-mail</h2><p><input class="campo-link" type="text" readonly value="${E(link)}"> <button class="btn sec" id="copiar">Copiar</button></p>`);
   document.getElementById('copiar').onclick = () => navigator.clipboard.writeText(link);
-  document.getElementById('pub').onclick = async (e) => { e.target.disabled = true; try { await T.publicarTX(mes); document.getElementById('msg').innerHTML = '<span class="st ok">✓ publicado</span>'; } catch (err) { document.getElementById('msg').innerHTML = ctx.erro(err); } e.target.disabled = false; };
+  document.getElementById('pub').onclick = async (e) => { e.target.disabled = true; try { await T.publicarTX(mes); await telaPublicar(ctx, mes); document.getElementById('msg').innerHTML = '<span class="st ok">✓ publicado</span>'; } catch (err) { document.getElementById('msg').innerHTML = ctx.erro(err); e.target.disabled = false; } };
   ctx.ligarTopo((m) => `#/transportes/publicar/${m}`);
 }
 

@@ -2,11 +2,11 @@
 // quadro da aba Dados (jan–dez + Acum) e, embaixo, os gráficos de cada aba de gráfico da planilha, na mesma ordem.
 // No rascunho, o admin edita os valores digitados (✎). O botão exporta a planilha igual à oficial (exportar_gestao.js).
 // As funções pagina* são puras (dados → HTML) e servem à prévia local; as tela* usam o Firestore e o contexto do app.
-import { E, fi, fd, fp } from './views.js?v=20261130-1';
-import { UNIDADES_GV, CIDADE_GV, LINHAS_GV, LINHA_GV, GRAFICOS_GV, ORIGENS_GV, FONTES_AUTO_GV, rotuloGV, calcularAnoGV, lerArquivoGV } from './gestao.js?v=20261130-1';
-import { baixarGestaoGV } from './exportar_gestao.js?v=20261130-1';
-import * as G from './dados_gestao.js?v=20261130-1';
-import * as D from './dados.js?v=20261130-1';
+import { E, fi, fd, fp, avisoPublicacao } from './views.js?v=20261130-2';
+import { UNIDADES_GV, CIDADE_GV, LINHAS_GV, LINHA_GV, GRAFICOS_GV, ORIGENS_GV, FONTES_AUTO_GV, rotuloGV, calcularAnoGV, lerArquivoGV } from './gestao.js?v=20261130-2';
+import { baixarGestaoGV } from './exportar_gestao.js?v=20261130-2';
+import * as G from './dados_gestao.js?v=20261130-2';
+import * as D from './dados.js?v=20261130-2';
 
 const MES3 = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const ehNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -152,22 +152,30 @@ async function topoGV(ctx, aba, ano, titulo, comAno = true) {
 }
 const status = (data) => { const el = document.getElementById('statusAtualizacao'); if (el) el.textContent = data ? `Última atualização: ${data.toLocaleString('pt-BR')}` : 'Última atualização ainda não registrada'; };
 
-const autoFeito = new Set();
+// Rascunho: abrir a tela calcula o mês atual e o anterior com os outros acompanhamentos, só para mostrar (não grava).
+// Gravar fica para o ↻ Atualizar do Hub e para o Publicar, que sempre recalcula antes. Cálculo guardado por 1 minuto.
+const autoCache = new Map();
+async function autoAoAbrir(ano) {
+  const c = autoCache.get(ano);
+  if (c && Date.now() - c.em < 60000) return c.a;
+  const hoje = new Date(), mAt = hoje.getFullYear() === +ano ? hoje.getMonth() + 1 : null;
+  if (!mAt) return null;
+  const a = await G.calcularAutomaticoGV(ano, [mAt - 1, mAt].filter((m) => m >= 1));
+  autoCache.set(ano, { a, em: Date.now() });
+  return a;
+}
+const avisoFalhasGV = (falhas) => falhas?.length ? `<div class="aviso"><b>Não consegui ler: ${E(falhas.join(', '))}.</b> Os números dessas fontes ficaram os últimos gravados. Confira o acompanhamento e use ↻ Atualizar do Hub.</div>` : '';
 async function telaUnidade(ctx, u, ano) {
   ctx.html('<p class="small">Lendo a Gestão à vista…</p>');
   const adm = rascunho(ctx), topo = await topoGV(ctx, u, ano, `${nomeAbaGV(u)} · ${ano}`);
-  // Rascunho: o mês atual e o anterior se atualizam sozinhos com os outros acompanhamentos (uma vez por abertura do ano).
-  if (adm && !autoFeito.has(ano)) {
-    autoFeito.add(ano);
-    const hoje = new Date(), mAt = hoje.getFullYear() === ano ? hoje.getMonth() + 1 : null;
-    if (mAt) {
-      ctx.html(`${topo}<p class="small">Atualizando com os outros acompanhamentos do Hub…</p>`);
-      try { await G.atualizarAutomaticoGV(ano, [mAt - 1, mAt].filter((m) => m >= 1)); } catch { /* sem acesso: segue com o que já está gravado */ }
-    }
+  let autoNovo = null;
+  if (adm) {
+    ctx.html(`${topo}<p class="small">Calculando com os outros acompanhamentos do Hub…</p>`);
+    try { autoNovo = await autoAoAbrir(ano); } catch (e) { autoNovo = null; console.warn('Gestão: automático não calculado', e); }
   }
-  const x = adm ? await G.lerEfetivoGV(u, ano) : await G.lerPublicadoGV(u, ano);
+  const x = adm ? await G.lerEfetivoGV(u, ano, autoNovo) : await G.lerPublicadoGV(u, ano);
   if (!x && !adm) { ctx.html(`${topo}<div class="aviso">A Gestão à vista de ${ano} ainda não foi publicada.</div>`); ctx.ligarTopo((a) => `#/gestao/${u}/${a}`); return; }
-  ctx.html(paginaUnidadeGV(u, x, { ano, admin: adm, topo }));
+  ctx.html(paginaUnidadeGV(u, x, { ano, admin: adm, topo: topo + (adm ? avisoFalhasGV(x.falhas) : '') }));
   status(x?.atualizado); ctx.ligarTopo((a) => `#/gestao/${u}/${a}`);
   const recarregar = () => telaUnidade(ctx, u, ano);
   if (adm) ligarEdicaoGV(document, x, (ed) => G.gravarEdicoesGV(u, ano, ed), recarregar);
@@ -177,6 +185,7 @@ async function telaUnidade(ctx, u, ano) {
     ba.disabled = true;
     try {
       const r = await G.atualizarAutomaticoGV(ano, null, (t) => { msg.textContent = t; });
+      autoCache.delete(ano);
       msg.textContent = `✓ ${r.meses.length} mês(es) atualizados${r.falhas.length ? ` · sem acesso ou com erro: ${r.falhas.join(', ')}` : ''}`;
       setTimeout(recarregar, 1200);
     } catch (err) { msg.innerHTML = ctx.erro(err); ba.disabled = false; }
@@ -234,9 +243,22 @@ async function telaImportar(ctx, ano) {
 
 async function telaPublicar(ctx, ano) {
   const topo = await topoGV(ctx, 'publicar', ano, `Publicar · ${ano}`), link = `${location.origin}${location.pathname}#/gestao/CBAR/${ano}`;
-  ctx.html(`${topo}<p>Publica a Gestão à vista de ${ano} dos dois DLs (quadro e gráficos). Os leitores também podem exportar a planilha.</p><p><a class="btn sec" href="#/gestao/CBAR/${ano}">Conferir antes</a> <button class="btn" id="pub">Publicar Gestão à vista ${ano}</button> <span id="msg"></span></p><h2>Link para enviar por e-mail</h2><p><input class="campo-link" type="text" readonly value="${E(link)}"> <button class="btn sec" id="copiar">Copiar</button></p>`);
+  const us = ['CBAR', 'CCRT'], [pubs, rascs] = await Promise.all([Promise.all(us.map((u) => G.lerPublicadoGV(u, ano))), Promise.all(us.map((u) => G.lerAnoGV(u, ano)))]);
+  const maisNova = (ds) => ds.filter(Boolean).sort((a, b) => b - a)[0] || null;
+  // A publicação vale pela mais antiga das duas DLs (se uma faltar, não está publicada).
+  const pubEm = pubs.every((p) => p?.atualizado) ? pubs.map((p) => p.atualizado).sort((a, b) => a - b)[0] : null;
+  const rascEm = maisNova(rascs.flatMap((r) => [r.atualizado, r.autoEm]));
+  ctx.html(`${topo}${avisoPublicacao(pubEm, rascEm, 'Ao publicar, o mês atual e o anterior são recalculados na hora com os outros acompanhamentos.')}<p>Publica a Gestão à vista de ${ano} dos dois DLs (quadro e gráficos). Os leitores também podem exportar a planilha.</p><p><a class="btn sec" href="#/gestao/CBAR/${ano}">Conferir antes</a> <button class="btn" id="pub">Publicar Gestão à vista ${ano}</button> <span id="msg"></span></p><h2>Link para enviar por e-mail</h2><p><input class="campo-link" type="text" readonly value="${E(link)}"> <button class="btn sec" id="copiar">Copiar</button></p>`);
   document.getElementById('copiar').onclick = () => navigator.clipboard.writeText(link);
-  document.getElementById('pub').onclick = async (e) => { e.target.disabled = true; try { await G.publicarGV(ano); document.getElementById('msg').innerHTML = '<span class="st ok">✓ publicado</span>'; } catch (err) { document.getElementById('msg').innerHTML = ctx.erro(err); } e.target.disabled = false; };
+  document.getElementById('pub').onclick = async (e) => {
+    e.target.disabled = true; document.getElementById('msg').textContent = 'Recalculando com os outros acompanhamentos e publicando…';
+    try {
+      const { falhas } = await G.publicarGV(ano); autoCache.delete(ano);
+      await telaPublicar(ctx, ano);
+      document.getElementById('msg').innerHTML = `<span class="st ok">✓ publicado com os números do Hub de agora</span>${falhas.length ? ` <span class="st no">· não consegui ler ${E(falhas.join(', '))}: ficaram os últimos números gravados dessas fontes</span>` : ''}`;
+    } catch (err) { document.getElementById('msg').innerHTML = ctx.erro(err); }
+    e.target.disabled = false;
+  };
   ctx.ligarTopo((a) => `#/gestao/publicar/${a}`);
 }
 

@@ -4,29 +4,29 @@ import { auth } from './firebase.js';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import * as D from './dados.js?v=20261130-1';
-import { lerArquivo, num } from './importar.js?v=20261130-1';
-import * as V from './views.js?v=20261130-1';
-import { hojeKM } from './km.js?v=20261130-1';
-import { rotearPerdas } from './perdas_telas.js?v=20261130-1';
-import { rotearRetorno } from './retorno_telas.js?v=20261130-1';
-import { rotearFR } from './fillrate_telas.js?v=20261130-1';
-import { rotearTX } from './transportes_telas.js?v=20261130-1';
-import { rotearGV } from './gestao_telas.js?v=20261130-1';
-import { rotearRP } from './reprog_telas.js?v=20261130-1';
-import { rotearKPI } from './kpi_telas.js?v=20261130-1';
-import { diasDoMes } from './calc.js?v=20261130-1';
-import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261130-1';
-import { exportarPES } from './exportar_pes.js?v=20261130-1';
-import { exportarMontagem } from './exportar_montagem.js?v=20261130-1';
-import { exportarKM } from './exportar_km.js?v=20261130-1';
-import { conectarModeloExportacao } from './modelos.js?v=20261130-1';
-import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261130-1';
-import { exportarMontadores } from './exportar_montadores.js?v=20261130-1';
-import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261130-1';
-import { baixarCargas } from './exportar_cargas.js?v=20261130-1';
-import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261130-1';
-import { leitoresPainel } from './dados_painel.js?v=20261130-1';
+import * as D from './dados.js?v=20261130-2';
+import { lerArquivo, num } from './importar.js?v=20261130-2';
+import * as V from './views.js?v=20261130-2';
+import { hojeKM } from './km.js?v=20261130-2';
+import { rotearPerdas } from './perdas_telas.js?v=20261130-2';
+import { rotearRetorno } from './retorno_telas.js?v=20261130-2';
+import { rotearFR } from './fillrate_telas.js?v=20261130-2';
+import { rotearTX } from './transportes_telas.js?v=20261130-2';
+import { rotearGV } from './gestao_telas.js?v=20261130-2';
+import { rotearRP } from './reprog_telas.js?v=20261130-2';
+import { rotearKPI } from './kpi_telas.js?v=20261130-2';
+import { diasDoMes } from './calc.js?v=20261130-2';
+import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261130-2';
+import { exportarPES } from './exportar_pes.js?v=20261130-2';
+import { exportarMontagem } from './exportar_montagem.js?v=20261130-2';
+import { exportarKM } from './exportar_km.js?v=20261130-2';
+import { conectarModeloExportacao } from './modelos.js?v=20261130-2';
+import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261130-2';
+import { exportarMontadores } from './exportar_montadores.js?v=20261130-2';
+import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261130-2';
+import { baixarCargas } from './exportar_cargas.js?v=20261130-2';
+import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261130-2';
+import { leitoresPainel } from './dados_painel.js?v=20261130-2';
 
 const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
@@ -54,9 +54,9 @@ function historicoMontagem(importacoes) {
 
 function historicoKM(importacoes, nome = 'KM') {
   const linhas = importacoes.length ? importacoes.map((r) => `<tr><td class="t">${quandoImportou(r)}</td><td class="t">${V.E(r.arquivo)}</td>
-<td class="t">${V.E(r.tipo)}</td><td>${r.linhas ?? ''}</td><td class="t">${V.E(r.periodo || '')}</td><td class="t">${V.E(r.por || '')}</td></tr>`).join('')
-    : `<tr><td colspan="6" class="t small">Ainda não há importações de ${V.E(nome)}.</td></tr>`;
-  return `<div class="tw scroll"><table><thead><tr><th class="t">Quando</th><th class="t">Arquivo</th><th class="t">Tipo</th><th>Linhas</th><th class="t">Período</th><th class="t">Por</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+<td class="t">${V.E(r.tipo)}</td><td>${r.linhas ?? ''}</td><td class="t">${V.E(r.periodo || '')}</td><td class="t">${r.avisos?.length ? `<span class="st no">${V.E(r.avisos.join('; '))}</span>` : ''}</td><td class="t">${V.E(r.por || '')}</td></tr>`).join('')
+    : `<tr><td colspan="7" class="t small">Ainda não há importações de ${V.E(nome)}.</td></tr>`;
+  return `<div class="tw scroll"><table><thead><tr><th class="t">Quando</th><th class="t">Arquivo</th><th class="t">Tipo</th><th>Linhas</th><th class="t">Período</th><th class="t">Avisos</th><th class="t">Por</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
 }
 
 // Ver como visitante: fica na mesma página sempre que o leitor também a vê. Só as telas de administração
@@ -519,11 +519,21 @@ async function telaKMUnidade(unidade, mes, diaInicial = null) {
   const extras = admin ? `${V.tabelaRotasKM(unidade, dados, { duplicadas: u.duplicadas || [], espelhos: u.espelhos || {}, equipamentos: u.equipamentos || {}, diaInicial: dia })}${V.blocoLancamentosKM(lancamentos, { mes })}${['NORTE', 'SUL'].includes(unidade) ? V.blocoMotoristasKM(u) : ''}` : '';
   html(V.paginaKMUnidade(unidade, u, { mes, topo, admin, extras }));
   ligarTopo((m) => `#/km/${unidade}/${m}`);
-  if (admin) ligarEdicaoKM(unidade, mes, lancamentos);
+  if (admin) ligarEdicaoKM(unidade, mes, lancamentos, dados.orfaos || []);
 }
 
 // Edição na página da unidade (admin): filtros e ajustes das rotas, lançamentos manuais.
-function ligarEdicaoKM(unidade, mes, lancamentos) {
+function ligarEdicaoKM(unidade, mes, lancamentos, orfaos = []) {
+  // Ajustes órfãos (a rota mudou de km ou de nome na reimportação e não foi reencontrada): continuam gravados
+  // a cada "Salvar ajustes" e só saem quando o admin descarta um por um.
+  let manterOrfaos = [...orfaos];
+  for (const b of document.querySelectorAll('button.desc-orfao')) b.onclick = async () => {
+    const alvo = orfaos[Number(b.dataset.i)];
+    if (!confirm('Descartar este ajuste? Ele não acha mais a rota; se a rota ainda existe com outro km, refaça o ajuste nela.')) return;
+    manterOrfaos = manterOrfaos.filter((a) => a !== alvo);
+    try { await D.gravarAjustesKM(unidade, mes, [...ajustesDaTela(), ...manterOrfaos], null); await recarregar(); }
+    catch (err) { document.getElementById('msg').innerHTML = erro(err); }
+  };
   const linhas = () => [...document.querySelectorAll('table.km-rotas tbody tr[data-chave]')];
   const caixasSecao = () => [...document.querySelectorAll('input.secao')];
   const secoesMarcadas = () => caixasSecao().filter((i) => i.checked).map((i) => i.value);
@@ -557,22 +567,27 @@ function ligarEdicaoKM(unidade, mes, lancamentos) {
   for (const tr of linhas()) { tr.querySelector('.exc').onchange = pintar; if (tr.querySelector('.man')) tr.querySelector('.man').onchange = pintar; }
   for (const i of caixasSecao()) i.onchange = pintar;
   const recarregar = () => telaKMUnidade(unidade, mes, document.getElementById('diaRotas')?.value || 'todos');
+  function ajustesDaTela() {
+    const ajustes = [];
+    for (const tr of linhas()) {
+      // O campo mostra o nome completo. Sem mudança, fica a troca que já existia; voltar ao nome completo do arquivo desfaz a troca.
+      const campo = tr.querySelector('.mot'), valor = campo.value.trim();
+      const motorista = valor === campo.defaultValue.trim() ? tr.dataset.troca : valor.toLocaleUpperCase('pt-BR') === tr.dataset.padrao.toLocaleUpperCase('pt-BR') ? '' : valor;
+      const excluir = tr.querySelector('.exc').checked, manter = !!tr.querySelector('.man')?.checked;
+      const idaTxt = tr.querySelector('.ida')?.value.trim() ?? '';
+      const trocou = !!motorista, temIda = idaTxt !== '';
+      if (trocou || excluir || temIda || manter) ajustes.push({ chave: tr.dataset.chave, ...(trocou ? { motorista } : {}), ...(excluir ? { excluir: true } : {}), ...(temIda ? { idaVolta: num(idaTxt) } : {}), ...(manter ? { manter: true } : {}) });
+    }
+    return ajustes;
+  }
   document.getElementById('salvarRotas').onclick = async (e) => {
     e.target.disabled = true;
     try {
-      const ajustes = [];
-      for (const tr of linhas()) {
-        // O campo mostra o nome completo. Sem mudança, fica a troca que já existia; voltar ao nome completo do arquivo desfaz a troca.
-        const campo = tr.querySelector('.mot'), valor = campo.value.trim();
-        const motorista = valor === campo.defaultValue.trim() ? tr.dataset.troca : valor.toLocaleUpperCase('pt-BR') === tr.dataset.padrao.toLocaleUpperCase('pt-BR') ? '' : valor;
-        const excluir = tr.querySelector('.exc').checked, manter = !!tr.querySelector('.man')?.checked;
-        const idaTxt = tr.querySelector('.ida')?.value.trim() ?? '';
-        const trocou = !!motorista, temIda = idaTxt !== '';
-        if (trocou || excluir || temIda || manter) ajustes.push({ chave: tr.dataset.chave, ...(trocou ? { motorista } : {}), ...(excluir ? { excluir: true } : {}), ...(temIda ? { idaVolta: num(idaTxt) } : {}), ...(manter ? { manter: true } : {}) });
-      }
-      await D.gravarAjustesKM(unidade, mes, ajustes, caixasSecao().length ? secoesMarcadas() : null);
+      const ajustes = ajustesDaTela();
+      // Os órfãos vão junto: salvar nunca apaga um ajuste que a tela não mostra.
+      await D.gravarAjustesKM(unidade, mes, [...ajustes, ...manterOrfaos], caixasSecao().length ? secoesMarcadas() : null);
       await recarregar();
-      document.getElementById('msg').innerHTML = `<span class="st ok">✓ ${ajustes.length} ajuste(s) salvos</span>`;
+      document.getElementById('msg').innerHTML = `<span class="st ok">✓ ${ajustes.length} ajuste(s) salvos${manterOrfaos.length ? ` · ${manterOrfaos.length} sem rota mantido(s)` : ''}</span>`;
     } catch (err) { document.getElementById('msg').innerHTML = erro(err); e.target.disabled = false; }
   };
   const proprios = lancamentos.filter((l) => !l.doMesAnterior);
@@ -620,8 +635,16 @@ async function telaKMImportar() {
         }
         else if (x.tipo === 'escala_1x1') throw new Error('Esta é a escala de motoristas e ajudantes: não tem km e vai no Transportes 1x1. No KM de Barreiras e Juazeiro, o planejado vem do Resumo de Planejamento de cada um.');
         else throw new Error('Formato não reconhecido como arquivo de KM.');
-        await D.registrarImportacao({ arquivo: f.name, tipo, linhas: n, periodo: document.getElementById('mesImport').value, acompanhamento: 'km' });
-        rows += `<tr><td class="t">${V.E(f.name)}</td><td>${V.E(tipo)}</td><td>${n}</td><td class="st ok">Importado</td></tr>`;
+        // Período = dias que o arquivo trouxe (não o mês escolhido na tela), com a unidade; avisos ficam gravados no log.
+        const datas = [...(x.rotas || []), ...(x.linhas || [])].map((r) => r.data).filter(Boolean).sort();
+        const unids = [...new Set([...(x.rotas || []), ...(x.linhas || [])].map((r) => r.unidade).filter(Boolean))].join(',');
+        const periodo = datas.length ? `${unids ? `${unids} · ` : ''}${datas[0] === datas.at(-1) ? `${V.fdata(datas[0])}/${datas[0].slice(0, 4)}` : `${V.fdata(datas[0])} a ${V.fdata(datas.at(-1))}/${datas.at(-1).slice(0, 4)}`}` : document.getElementById('mesImport').value;
+        const avisos = [...(x.avisos || [])];
+        if (!n) avisos.push('nenhuma linha gravada');
+        if (x.tipo === 'km_resumo' && new Set(datas).size > 1) avisos.push(`o Resumo trouxe ${new Set(datas).size} dias diferentes`);
+        if (x.tipo === 'km_resumo' && datas.length && datas[0] > hoje) avisos.push('data do Resumo depois de hoje: confira se é o dia certo');
+        await D.registrarImportacao({ arquivo: f.name, tipo, linhas: n, periodo, avisos, acompanhamento: 'km' });
+        rows += `<tr><td class="t">${V.E(f.name)}</td><td>${V.E(tipo)} · ${V.E(periodo)}</td><td>${n}</td><td class="st ${avisos.length ? 'no' : 'ok'}">Importado${avisos.length ? `: ${V.E(avisos.join('; '))}` : ''}</td></tr>`;
       } catch (e) { rows += `<tr><td class="t">${V.E(f.name)}</td><td colspan="3" class="st no">${V.E(e.message)}</td></tr>`; }
     }
     document.getElementById('res').innerHTML = `<h2>Resultado da importação</h2><div class="tw"><table><thead><tr><th class="t">Arquivo</th><th>Tipo</th><th>Linhas</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div><p><a class="btn" href="#/km/resumo/${document.getElementById('mesImport').value}">Conferir rascunho</a></p>`;
@@ -641,9 +664,12 @@ async function telaKMParametros(mes) {
     Promise.all(cs.map((c) => D.lerBaseKM(c))).then((xs) => Object.fromEntries(cs.map((c, i) => [c, xs[i]]))),
   ]);
   const padrao = mes === '2026-11' ? { NORTE: 2.46, SUL: 2.09, CBAR: 2.07, CCRT: 4.19 } : {};
+  // Mês sem CPK: o cálculo usa o do último mês lançado; aqui ele aparece em cinza, com aviso, até ser lançado.
+  const herdados = Object.fromEntries(await Promise.all(cs.map(async (c) => [c, pars[c].cpk == null && mes > '2026-11' ? await D.cpkHerdadoKM(c, mes) : null])));
   const numTxt = (v) => v == null ? '' : String(v).replace('.', ',');
   const ordena = (xs) => [...xs].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const linhas = cs.map((c) => `<tr><td class="t">${V.E(c)}</td><td><input type="text" data-c="${c}" data-k="cpk" value="${V.E(numTxt(pars[c].cpk ?? padrao[c]))}"></td><td><input type="text" data-c="${c}" data-k="meta" value="${V.E(numTxt((pars[c].meta ?? 0.05) * 100))}" placeholder="5"></td></tr>`).join('');
+  const linhas = cs.map((c) => { const h = herdados[c];
+    return `<tr><td class="t">${V.E(c)}</td><td><input type="text" data-c="${c}" data-k="cpk" value="${V.E(numTxt(pars[c].cpk ?? padrao[c]))}" placeholder="${h ? V.E(numTxt(h.cpk)) : ''}">${h ? `<div class="small"><span class="st no">sem CPK neste mês: usando ${V.E(numTxt(h.cpk))} de ${V.nomeMes(h.mes)}</span></div>` : ''}</td><td><input type="text" data-c="${c}" data-k="meta" value="${V.E(numTxt((pars[c].meta ?? 0.05) * 100))}" placeholder="5"></td></tr>`; }).join('');
   // Cadastro de motoristas (todos os meses), como as tabelas das abas Planejado. Juazeiro não tem ida e volta.
   const cadastro = (c) => {
     const b = bases[c], ida = b.idaVolta || {}, areas = b.areas || {};
@@ -704,9 +730,10 @@ ${['NORTE', 'SUL', 'CBAR'].map(cadastro).join('')}
 
 async function telaKMPublicar(mes) {
   const topo = await topoKM('publicar', mes, `Publicar · ${V.nomeMes(mes)}`), link = `${location.origin}${location.pathname}#/km/resumo/${mes}`;
-  html(`${topo}<p>Publica os totais diários por unidade. Nomes de motoristas e placas não são incluídos.</p><p><a class="btn sec" href="#/km/resumo/${mes}">Conferir antes</a> <button class="btn" id="pub">Publicar KM ${V.nomeMes(mes)}</button> <span id="msg"></span></p><h2>Link para enviar por e-mail</h2><p><input type="text" readonly value="${V.E(link)}" style="width:100%;max-width:640px"> <button class="btn sec" id="copiar">Copiar</button></p>`);
+  const [pubEm, rascEm] = await Promise.all([ultimaPublicacaoKM(mes), D.ultimaAtualizacaoKM(mes)]);
+  html(`${topo}${V.avisoPublicacao(pubEm, rascEm)}<p>Publica os totais diários por unidade. Nomes de motoristas e placas não são incluídos.</p><p><a class="btn sec" href="#/km/resumo/${mes}">Conferir antes</a> <button class="btn" id="pub">Publicar KM ${V.nomeMes(mes)}</button> <span id="msg"></span></p><h2>Link para enviar por e-mail</h2><p><input type="text" readonly value="${V.E(link)}" style="width:100%;max-width:640px"> <button class="btn sec" id="copiar">Copiar</button></p>`);
   document.getElementById('copiar').onclick = () => navigator.clipboard.writeText(link);
-  document.getElementById('pub').onclick = async (e) => { e.target.disabled = true; try { await D.publicarKM(mes); document.getElementById('msg').innerHTML = '<span class="st ok">✓ publicado</span>'; } catch (err) { document.getElementById('msg').innerHTML = erro(err); } e.target.disabled = false; };
+  document.getElementById('pub').onclick = async (e) => { e.target.disabled = true; try { await D.publicarKM(mes); await telaKMPublicar(mes); document.getElementById('msg').innerHTML = '<span class="st ok">✓ publicado</span>'; } catch (err) { document.getElementById('msg').innerHTML = erro(err); e.target.disabled = false; } };
   ligarTopo((m) => `#/km/publicar/${m}`);
 }
 

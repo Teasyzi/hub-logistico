@@ -6,9 +6,9 @@
 //   meta/publicacoes_transp           {meses:[...]}
 import { db, auth } from './firebase.js';
 import { collection, doc, getDoc, getDocs, query, where, setDoc, updateDoc, deleteField, FieldPath, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { UNIDADES_TX, calcularTX, agregadoPublicadoTX } from './transportes.js?v=20261130-1';
-import { buscaIdaVoltaKM } from './km.js?v=20261130-1';
-import { lerParametrosKM } from './dados.js?v=20261130-1';
+import { UNIDADES_TX, calcularTX, agregadoPublicadoTX } from './transportes.js?v=20261130-2';
+import { buscaIdaVoltaKM } from './km.js?v=20261130-2';
+import { lerParametrosKM } from './dados.js?v=20261130-2';
 
 const refAjuste = (u, mes) => doc(db, 'transp_ajuste', `${u}_${mes}`);
 
@@ -37,6 +37,8 @@ export async function lerDadosTX(mes) {
     if (em && (!atualizado || em > atualizado)) atualizado = em;
   }
   const ajustes = Object.fromEntries(Object.keys(UNIDADES_TX).map((u, i) => [u, ajs[i].data()?.itens || {}]));
+  // A última atualização também conta os ajustes (abono, exclusão, troca), não só a importação.
+  for (const a of ajs) { const em = a.data()?.atualizado?.toDate?.(); if (em && (!atualizado || em > atualizado)) atualizado = em; }
   return { mes, cargas, ajustes, atualizado, arquivos: Object.fromEntries(Object.entries(arquivos).map(([u, a]) => [u, [...a]])) };
 }
 

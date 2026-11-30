@@ -1,5 +1,5 @@
 // Cálculo puro do acompanhamento KM planejado × realizado.
-import { diasDoMes } from './calc.js';
+import { diasDoMes } from './calc.js?v=20261130-2';
 
 export const UNIDADES_KM = {
   NORTE: { nome: 'CB Norte', local: 'MATRIZ', cor: 1 },
@@ -7,7 +7,8 @@ export const UNIDADES_KM = {
   CBAR: { nome: 'DL Barreiras', local: 'FILIAL I', cor: 1 },
   CCRT: { nome: 'DL Juazeiro', local: 'FILIAL III', cor: 2 },
 };
-const CPK_NOV_2026 = { NORTE: 2.46, SUL: 2.09, CBAR: 2.07, CCRT: 4.19 };
+export const CPK_NOV_2026_KM = { NORTE: 2.46, SUL: 2.09, CBAR: 2.07, CCRT: 4.19 };
+const CPK_NOV_2026 = CPK_NOV_2026_KM;
 
 const chavePessoa = (r) => String(r.motorista || r.placa || '').trim().toLocaleUpperCase('pt-BR');
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -22,16 +23,46 @@ export const chaveRotaKM = (r) => [r.data, r.carga, r.placa, r.motoristaOriginal
 
 // Ajustes do admin: trocar o motorista (ex.: rota lançada como FRETEIRO que foi feita por motorista da casa)
 // e excluir a rota do planejado. FRETEIRO não é mais excluído sozinho: o admin confere e exclui.
+// Parte da chave que a reimportação não muda: dia, carga, placa e seção (sem km e sem motorista, que o
+// arquivo corrigido pode trazer diferentes). Serve para reencontrar o ajuste quando a chave completa mudou.
+const estavelDaChave = (k) => { const p = String(k || '').split('|'); return [p[0], p[1], p[2], p[5] || ''].join('|'); };
+
+// Casa os ajustes com as rotas: primeiro pela chave completa; o que sobrar, pela parte estável, desde que
+// só uma rota sem ajuste tenha essa parte (dia + carga/placa + seção). O que não casar é "órfão": nunca é
+// apagado em silêncio; fica guardado e aparece para o admin. Devolve { porChave: Map(chave da rota → ajuste), orfaos: {unidade: [ajuste]} }.
+export function casarAjustesKM(rotas, ajustes = {}) {
+  const porChave = new Map(), orfaos = {};
+  for (const [u, lista] of Object.entries(ajustes)) {
+    const rs = rotas.filter((r) => r.unidade === u), chaves = new Set(rs.map((r) => r.chave)), sobra = [];
+    for (const a of lista || []) (chaves.has(a.chave) && !porChave.has(a.chave) ? porChave.set(a.chave, a) : sobra.push(a));
+    for (const a of sobra) {
+      const e = estavelDaChave(a.chave), [dia, carga, placa] = e.split('|');
+      const cand = (carga || placa) ? rs.filter((r) => !porChave.has(r.chave) && estavelDaChave(r.chave) === e) : [];
+      if (cand.length === 1 && dia) porChave.set(cand[0].chave, a);
+      else (orfaos[u] ||= []).push(a);
+    }
+  }
+  return { porChave, orfaos };
+}
+
 export function aplicarAjustesKM(rotas, ajustes = {}) {
-  return rotas.map((r) => {
-    const lista = ajustes[r.unidade] || [], k = chaveRotaKM(r), a = lista.find((x) => x.chave === k);
-    const base = { ...r, motoristaOriginal: r.motoristaOriginal ?? r.motorista ?? null, chave: k };
+  const bases = rotas.map((r) => ({ ...r, motoristaOriginal: r.motoristaOriginal ?? r.motorista ?? null, chave: chaveRotaKM(r) }));
+  const { porChave } = casarAjustesKM(bases, ajustes);
+  return bases.map((base) => {
+    const a = porChave.get(base.chave);
     if (!a) return { ...base, excluida: false, ajustada: false, idaManual: null };
     const trocou = !!a.motorista && a.motorista !== base.motoristaOriginal;
     const idaManual = a.idaVolta == null || a.idaVolta === '' ? null : Number(a.idaVolta);
-    return { ...base, motorista: trocou ? a.motorista : base.motorista,
+    return { ...base, motorista: trocou ? a.motorista : base.motorista, chaveAnterior: a.chave !== base.chave ? a.chave : null,
       categoria: trocou ? categoriaKM(a.motorista) : base.categoria, excluida: !!a.excluir, ajustada: trocou || idaManual != null, idaManual, manter: !!a.manter };
   });
+}
+
+// Texto curto de um ajuste órfão para o admin (dia, carga/placa, km e o que o ajuste fazia).
+export function descreverAjusteKM(a) {
+  const [dia, carga, placa, motorista, km] = String(a.chave || '').split('|');
+  const fez = [a.excluir ? 'excluir' : '', a.motorista ? `motorista → ${a.motorista}` : '', a.idaVolta != null && a.idaVolta !== '' ? `ida e volta ${a.idaVolta}` : '', a.manter ? 'manter repetida' : ''].filter(Boolean).join(', ');
+  return { dia, carga: carga || placa || '', km: Number(km) || 0, motorista: motorista || '', fez };
 }
 
 // Rota repetida na montagem: mesmo dia, mesma placa (ou motorista, nos DLs) e mesma descrição, com km igual
@@ -205,6 +236,7 @@ const localUnidade = (s) => ({ 'MATRIZ': 'NORTE', 'FILIAL II': 'SUL', 'FILIAL I'
 // aparece, mas fica fora do acumulado, como os dias depois do último abastecimento. extracao = {UNIDADE: 'AAAA-MM-DD'}.
 export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], parametros = {}, ajustes = {}, secoes = {}, lancamentos = {}, extracao = {}, hoje = hojeKM() }) {
   const rotas = aplicarAjustesKM(rotasBrutas, ajustes);
+  const { orfaos } = casarAjustesKM(rotas.map((r) => ({ unidade: r.unidade, chave: r.chave })), ajustes);
   const dias = diasDoMes(mes);
   const unidades = {};
   for (const [c, u] of Object.entries(UNIDADES_KM)) {
@@ -264,9 +296,11 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
     revisao.foraDaTabela = revisao.semCadastro.reduce((s, x) => s + x.rotas, 0) + revisao.semBase;
     revisao.idaNaRota = c === 'CCRT' ? 0 : rs.filter((r) => idaNaRotaKM(r, busca)).length;
     revisao.extracao = extracao[c] || null;
+    // Ajustes salvos que não acharam mais a rota (só admin; o agregado publicado não leva a revisão).
+    revisao.ajustesOrfaos = orfaos[c] || [];
     revisao.foraDaSecao = doMes.filter((r) => !r.excluida && !rotaNaSecao(r, secoes[c])).length;
     unidades[c] = { unidade: c, nome: u.nome, temDados: doMes.length > 0 || asMes.length > 0, revisao, dias: exibidos, ultimoDia, duplicadas: [...dups], espelhos: Object.fromEntries(espelhos), equipamentos: equip, totais: { planejado, realizado, diferenca, dispersao,
-      custo: par.cpk == null ? null : diferenca * Number(par.cpk), dentroMeta: dispersao == null ? null : dispersao >= -(Number(par.meta) || 0), cpk: par.cpk == null ? null : Number(par.cpk), meta: Number(par.meta) || 0.05 }, motoristas };
+      custo: par.cpk == null ? null : diferenca * Number(par.cpk), dentroMeta: dispersao == null ? null : dispersao >= -(Number(par.meta) || 0), cpk: par.cpk == null ? null : Number(par.cpk), cpkHerdadoDe: par.cpkHerdadoDe || null, meta: Number(par.meta) || 0.05 }, motoristas };
   }
   return { mes, unidades };
 }

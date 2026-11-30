@@ -1,7 +1,7 @@
 // Renderização. Funções puras: dados -> HTML. Visual inspirado nas planilhas dos acompanhamentos.
-import { UNIDADES } from './dados.js?v=20261130-1';
-import { faixaDe, DIAS_CRITICO } from './cargas.js?v=20261130-1';
-import { buscaIdaVoltaKM, idaDaRota, idaNaRotaKM, nomeMotoristaKM, rotaNaSecao, semAtribuicaoKM, SECOES_PADRAO_KM } from './km.js?v=20261130-1';
+import { UNIDADES } from './dados.js?v=20261130-2';
+import { faixaDe, DIAS_CRITICO } from './cargas.js?v=20261130-2';
+import { buscaIdaVoltaKM, descreverAjusteKM, idaDaRota, idaNaRotaKM, nomeMotoristaKM, rotaNaSecao, semAtribuicaoKM, SECOES_PADRAO_KM } from './km.js?v=20261130-2';
 
 export const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -22,6 +22,14 @@ const cor = (c) => `var(--s${UNIDADES[c].cor})`;
 export const corOcup = (v) => (v == null ? '' : v > 0.65 ? 'c-ok' : v >= 0.6 ? 'c-mid' : 'c-no');   // Montagem G
 const corMeta = (v, meta) => (v == null ? '' : v <= meta ? 'c-ok' : 'c-no');                          // ≤ meta = bom
 const corSinal = (v) => (v == null ? '' : v >= 0 ? 't-up' : 't-down');                                // tendência vs meta
+
+// Na aba Publicar: compara a última publicação com a última mudança do rascunho. extra = observação curta.
+export function avisoPublicacao(publicadoEm, rascunhoEm, extra = '') {
+  const f = (d) => d.toLocaleString('pt-BR'), x = extra ? ` ${extra}` : '';
+  if (!publicadoEm) return `<div class="aviso"><b>Ainda não publicado.</b>${rascunhoEm ? ` Rascunho alterado em ${E(f(rascunhoEm))}.` : ''}${x}</div>`;
+  if (rascunhoEm && rascunhoEm > publicadoEm) return `<div class="aviso pub-velha"><b>Publicação desatualizada.</b> Publicado em ${E(f(publicadoEm))}; o rascunho mudou depois, em ${E(f(rascunhoEm))}. Os leitores ainda veem a versão antiga.${x}</div>`;
+  return `<p class="small"><span class="st ok">✓ Publicação em dia</span> · publicado em ${E(f(publicadoEm))}${rascunhoEm ? `; última mudança no rascunho em ${E(f(rascunhoEm))}` : ''}.${x}</p>`;
+}
 
 export function status(ok, tOk, tNo) {
   if (ok == null) return '<span class="st na">sem dado</span>';
@@ -346,8 +354,9 @@ function avisosRevisaoKM(c, u, mes) {
   if (r.equipamentos || r.abastecimentosFora) itens.push(`equipamentos fora do cálculo: ${fi(r.equipamentos || 0)} rota(s) no planejado (${fi(r.kmEquipamentos || 0)} km) e ${fi(r.abastecimentosFora || 0)} abastecimento(s) do veículo 272 no realizado (${fi(r.kmRealizadoFora || 0)} km)`);
   if (r.semBase) itens.push(`${fi(r.semBase)} rota(s) de motorista cadastrado sem base (ida e volta zerada)`);
   if (r.idaNaRota) itens.push(`${fi(r.idaNaRota)} rota(s) com km que já parece incluir a ida e volta da base (filtro "Km da rota já inclui a ida e volta?")`);
+  const orf = (r.ajustesOrfaos || []).length ? `<div class="aviso"><b>${fi(r.ajustesOrfaos.length)} ajuste(s) de rota sem rota correspondente</b>: a rota mudou de km ou de nome na reimportação. O ajuste continua guardado, mas não está valendo. <a href="#/km/${c}/${mes}">Revisar →</a></div>` : '';
   const semCad = (r.semCadastro || []).length ? `<div class="aviso"><b>${fi(r.semCadastro.length)} motorista(s) sem cadastro</b>, com a ida e volta zerada: ${r.semCadastro.map((x) => `${E(x.nome)} (${fi(x.rotas)} rota${x.rotas > 1 ? 's' : ''})`).join(', ')}. Se for motorista novo, inclua o nome completo e a base; se for outro nome de um motorista que já existe, inclua em Apelidos. <a href="#/km/parametros/${mes}">⚙ Parâmetros →</a></div>` : '';
-  return semTab + semCad + (itens.length ? `<div class="aviso">${itens.join(' · ')}. <a href="#/km/${c}/${mes}">Revisar rotas →</a></div>` : '');
+  return semTab + orf + semCad + (itens.length ? `<div class="aviso">${itens.join(' · ')}. <a href="#/km/${c}/${mes}">Revisar rotas →</a></div>` : '');
 }
 
 function cardUnidadeKM(c, u, { mes, admin }) {
@@ -355,7 +364,7 @@ function cardUnidadeKM(c, u, { mes, admin }) {
   const t = u.totais;
   return `<section class="bloco km-card"><div class="faixa">${E(u.nome)} <a class="btn sec" href="#/km/${c}/${mes}">Detalhe →</a></div><div class="corpo">
 <div class="km-disp ${farolKM(t.dispersao, t.meta)}"><div class="l">Dispersão do mês</div><div class="v">${fpSinal(t.dispersao)}</div><div class="d">${t.dispersao == null ? '' : t.dispersao >= 0 ? 'realizado igual ou abaixo do planejado' : t.dentroMeta ? `acima do planejado, dentro de ${fp(-t.meta, 0)}` : `acima da meta de ${fp(-t.meta, 0)}`}</div></div>
-<table class="kv km-kv"><tbody><tr><td>Planejado até ${u.ultimoDia ? fdata(u.ultimoDia) : '–'}</td><td>${fi(t.planejado)} km</td></tr><tr><td>Realizado</td><td>${fi(t.realizado)} km</td></tr><tr class="dest"><td>Diferença</td><td>${fsinal(t.diferenca)} km</td></tr><tr><td>Custo da dispersão</td><td>${fr(t.custo)}</td></tr></tbody></table>
+<table class="kv km-kv"><tbody><tr><td>Planejado até ${u.ultimoDia ? fdata(u.ultimoDia) : '–'}</td><td>${fi(t.planejado)} km</td></tr><tr><td>Realizado</td><td>${fi(t.realizado)} km</td></tr><tr class="dest"><td>Diferença</td><td>${fsinal(t.diferenca)} km</td></tr><tr><td>Custo da dispersão${t.cpkHerdadoDe ? ` <span class="small" title="Este mês não tem CPK lançado em Parâmetros; o custo usa o CPK de ${nomeMes(t.cpkHerdadoDe)}.">(CPK de ${nomeMes(t.cpkHerdadoDe)})</span>` : ''}</td><td>${fr(t.custo)}</td></tr></tbody></table>
 ${admin ? avisosRevisaoKM(c, u, mes) : ''}</div></section>`;
 }
 
@@ -397,7 +406,7 @@ export function paginaKMUnidade(c, u, { mes, topo, admin, extras = '' }) {
   }).join('');
   const tabela = `<div class="tw scroll"><table class="diario km km-dia"><thead><tr><th class="t">Dia</th><th>Rotas</th><th>Km das rotas</th><th>Ida e volta</th><th>Planejado</th><th>Realizado</th><th>Diferença</th><th>Dispersão</th><th class="t">Obs.</th></tr></thead>
 <tbody>${linhas || '<tr><td class="t" colspan="9">Sem dados neste mês.</td></tr>'}<tr class="tot"><td class="t">ACUMULADO</td><td></td><td></td><td></td><td>${fi(t.planejado)}</td><td>${fi(t.realizado)}</td><td>${fsinal(t.diferenca)}</td><td class="${farolKM(t.dispersao, t.meta)}">${fpSinal(t.dispersao)}</td><td></td></tr></tbody></table></div>
-<p class="small">Planejado = km das rotas + ida e volta (uma por motorista no dia). * Depois do último abastecimento lançado: fica fora do acumulado. <b>parcial</b> = dia de hoje ou dia em que a listagem de abastecimentos foi tirada: o realizado ainda está incompleto e o dia fica fora do acumulado e das porcentagens. ✎ = observação ou km remanejado (passe o mouse). CPK usado no custo: ${fr(t.cpk)}/km.</p>`;
+<p class="small">Planejado = km das rotas + ida e volta (uma por motorista no dia). * Depois do último abastecimento lançado: fica fora do acumulado. <b>parcial</b> = dia de hoje ou dia em que a listagem de abastecimentos foi tirada: o realizado ainda está incompleto e o dia fica fora do acumulado e das porcentagens. ✎ = observação ou km remanejado (passe o mouse). CPK usado no custo: ${t.cpk == null ? '– (sem CPK lançado: custo não calculado)' : `R$ ${fd(t.cpk, 2)}/km`}${t.cpkHerdadoDe ? ` <span class="st no">· herdado de ${nomeMes(t.cpkHerdadoDe)}: lance o CPK deste mês em ⚙ Parâmetros</span>` : ''}.</p>`;
   return `${topo}
 <div class="tiles"><div class="tile"><div class="l">Planejado até ${u.ultimoDia ? fdata(u.ultimoDia) : '–'}</div><div class="v">${fi(t.planejado)} km</div></div><div class="tile"><div class="l">Realizado</div><div class="v">${fi(t.realizado)} km</div></div><div class="tile"><div class="l">Diferença</div><div class="v">${fsinal(t.diferenca)} km</div></div><div class="tile km-disp ${farolKM(t.dispersao, t.meta)}"><div class="l">Dispersão</div><div class="v">${fpSinal(t.dispersao)}</div><div class="d">meta: até +${fp(t.meta, 0)}</div></div><div class="tile"><div class="l">Custo da dispersão</div><div class="v">${fr(t.custo)}</div></div></div>
 ${admin ? avisosRevisaoKM(c, u, mes).replace(/ <a [^>]*>Revisar rotas →<\/a>/, ' Veja em "Rotas do dia", abaixo.') : ''}
@@ -421,7 +430,16 @@ export function blocoLancamentosKM(lancamentos, { mes }) {
 
 // Revisão das rotas (só admin): seção, motorista, ida e volta, duplicadas e exclusão. Filtros no navegador.
 const SECOES_MONTAGEM = ['ROTAS DO DIA', 'RECARGAS NA BASE', 'CARGAS CROSS', 'FINALIZANDO ROTAS', 'SAÍDA PARA OUTRO DIA'];
-export function tabelaRotasKM(unidade, { rotas, secoes, parametros, abastecimentos = [] }, { duplicadas = [], espelhos = {}, equipamentos = {}, diaInicial = 'todos' } = {}) {
+// Ajustes salvos que não acharam a rota depois de reimportar: ficam guardados até o admin descartar.
+function blocoOrfaosKM(orfaos) {
+  if (!orfaos.length) return '';
+  const linhas = orfaos.map((a, i) => { const x = descreverAjusteKM(a);
+    return `<tr><td class="t">${x.dia ? fdata(x.dia) : '–'}</td><td class="t">${E(x.carga || '–')}</td><td>${fd(x.km, 1)}</td><td class="t">${E(x.fez || '–')}</td><td><button class="btn sec desc-orfao" type="button" data-i="${i}">Descartar</button></td></tr>`; }).join('');
+  return `<div class="aviso"><b>${fi(orfaos.length)} ajuste(s) sem rota correspondente.</b> A rota foi reimportada com outro km, carga ou nome e o ajuste não está valendo. Ele continua guardado (salvar não apaga). Refaça o ajuste na rota nova e descarte o antigo.
+<div class="tw"><table><thead><tr><th class="t">Dia</th><th class="t">Carga / placa</th><th>Km salvo</th><th class="t">O ajuste fazia</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div></div>`;
+}
+
+export function tabelaRotasKM(unidade, { rotas, secoes, parametros, abastecimentos = [], orfaos = [] }, { duplicadas = [], espelhos = {}, equipamentos = {}, diaInicial = 'todos' } = {}) {
   const fret = (r) => /FRETEIRO/i.test(`${r.categoria || ''} ${r.motorista || ''}`);
   const comPlaca = ['NORTE', 'SUL'].includes(unidade), dups = new Set(duplicadas);
   const busca = buscaIdaVoltaKM(parametros), ativas = secoes || SECOES_PADRAO_KM;
@@ -466,7 +484,8 @@ export function tabelaRotasKM(unidade, { rotas, secoes, parametros, abasteciment
   const opc = [['todas', 'Todas as rotas'], ['freteiro', 'Só FRETEIRO'], ['duplicada', 'Duplicadas'], ['espelho', 'Repetidas de outro dia (saída para / finalizando)'], ['equipamento', 'Equipamentos / veículo 272'], ...(comIda ? [['semtabela', 'Motorista sem cadastro ou sem base'], ['idanarota', 'Km da rota já inclui a ida e volta?'], ['idamanual', 'Ida e volta ajustada']] : []), ['ajustadas', 'Ajustadas ou excluídas'], ['excluidas', 'Só excluídas']]
     .map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
   return `<section class="bloco" id="rotas"><div class="faixa">Rotas do dia</div><div class="corpo">
-<p class="small">Troque o motorista quando a rota veio com o nome errado (ex.: FRETEIRO que foi um motorista da casa) e marque <b>Excluir</b> nas rotas que não entram.${comIda ? ' Na <b>Ida e volta</b>, o valor em cinza é o automático (base do motorista no cadastro); digite <b>0</b> quando o motorista veio buscar a carga na unidade.' : ''} Rotas repetidas saem sozinhas: no mesmo dia ficam como <b>duplicada</b>; a cópia em "SAÍDA PARA" ou "FINALIZANDO" de uma rota que está em "ROTAS DO DIA" do dia vizinho fica como <b>repete dd/mm</b>. Rotas de equipamentos (descrição com EQUIPAMENTO ou veículo 272) também saem sozinhas, e os abastecimentos do 272 ficam fora do realizado. Os ajustes continuam valendo depois de reimportar o dia.</p>
+<p class="small">Troque o motorista quando a rota veio com o nome errado (ex.: FRETEIRO que foi um motorista da casa) e marque <b>Excluir</b> nas rotas que não entram.${comIda ? ' Na <b>Ida e volta</b>, o valor em cinza é o automático (base do motorista no cadastro); digite <b>0</b> quando o motorista veio buscar a carga na unidade.' : ''} Rotas repetidas saem sozinhas: no mesmo dia ficam como <b>duplicada</b>; a cópia em "SAÍDA PARA" ou "FINALIZANDO" de uma rota que está em "ROTAS DO DIA" do dia vizinho fica como <b>repete dd/mm</b>. Rotas de equipamentos (descrição com EQUIPAMENTO ou veículo 272) também saem sozinhas, e os abastecimentos do 272 ficam fora do realizado. Os ajustes continuam valendo depois de reimportar o dia; se a rota voltar com outro km ou nome e não for reencontrada, o ajuste aparece abaixo como "sem rota".</p>
+${blocoOrfaosKM(orfaos)}
 ${caixaSecoes}
 <p class="filtros-km"><label>Dia <select id="diaRotas">${opcDia}</select></label> <label>Motorista <select id="motRotas"><option value="">Todos</option>${motoristasRotas.map((n) => `<option value="${E(n)}">${E(n)}</option>`).join('')}</select></label> <label>Mostrar <select id="filtroRotas">${opc}</select></label> <button class="btn sec" id="marcarFret" type="button">Marcar as de FRETEIRO para excluir</button></p>
 <datalist id="nomesKM">${nomes.map((n) => `<option value="${E(n)}">`).join('')}</datalist>

@@ -17,9 +17,18 @@ tags: []
 - [x] Fichas por acompanhamento, matriz de fontes, checklist de relatórios, riscos, revisão do Hub e `DESIGN/PADRAO_VISUAL.md`.
 - [ ] Responder as perguntas P-01 a P-16 (`AUDITORIA/README.md`) e juntar as 11 amostras faltantes (`AUDITORIA/checklist_relatorios.md`).
 - [x] Corrigido: o Resumo de Planejamento importado em `#/montagem/importar` era detectado como `km_resumo` e o planejamento não era gravado (`AUDITORIA/revisao_hub.md` §1 e §7).
-- [ ] Reimportar na Montagem os Resumos de Planejamento de 17/11 em diante (importados depois do commit `03bbc3a`), para gravar o planejamento desses dias.
+- [x] Reimportar na Montagem os Resumos de Planejamento de 17/11 em diante (importados depois do commit `03bbc3a`), para gravar o planejamento desses dias.
 - [ ] Montadores: aceitar `AAAA-MM-DD-listas-trabalhadas (n).xlsx`, sugerir a base pelos logins e sincronizar os totais com o Firebase.
-- [ ] Unificar as versões de import dos módulos JS (`?v=`), que hoje carregam módulos duplicados.
+- [x] Unificar as versões de import dos módulos JS (`?v=`), que hoje carregam módulos duplicados (o último era `km.js` → `calc.js`, corrigido em 30/11).
+
+## Correções rápidas de 2026-11-30 (branch `correcoes-rapidas-2026-11-30`)
+- [x] KM: ajuste de rota não se perde ao reimportar com km ou nome corrigido; ajuste sem rota aparece e nunca é apagado ao salvar (C1).
+- [x] KPI e Gestão: abrir a tela só calcula (não grava); Publicar recalcula antes; fonte com falha mantém os números anteriores e aparece em aviso (C3).
+- [x] Aba Publicar de KM, 1x1, KPI e Gestão mostra se a publicação está desatualizada (M1); a "Última atualização" do 1x1 conta os ajustes.
+- [x] KM: mês sem CPK herda o do último mês lançado, com aviso; CPK com 2 casas na tela (M5).
+- [x] Log de importação: período do KM = dias do arquivo + unidade; avisos gravados (KM e 1x1) e coluna Avisos no log do KM (M7, parte).
+- [x] Testes: `pes.test.html` atualizado (CX UNIT); novo `km_ajustes.test.html` (11 asserções).
+- [ ] Log de importação: consulta por acompanhamento no Firestore (precisa de índice composto criado no console).
 - [ ] Aplicar o `DESIGN/PADRAO_VISUAL.md`: tokens de unidade, mapa único de unidades, sem hex/inline fora do CSS, componente único de abas.
 - [ ] Conferência numérica do Hub com as amostras de 23/11 (precisa de Python ou de login admin no site).
 - [ ] Card/link do Imagens Frota no painel do Hub.

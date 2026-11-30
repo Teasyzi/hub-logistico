@@ -13,6 +13,13 @@ tags: []
 # HubLogistico — Changelog
 
 ## [Não lançado]
+### 2026-11-30 · correções rápidas da auditoria (`?v=20261130-2`)
+- KM: ajustes de rota reencontram a rota pela parte estável da chave (dia, carga, placa, seção) quando o km ou o motorista mudam na reimportação; os que não casam ficam como "sem rota", com aviso e botão Descartar, e "Salvar ajustes" não os apaga mais.
+- KPI e Gestão à vista: abrir a tela calcula o automático só para mostrar; ↻ Atualizar do Hub e Publicar gravam. Publicar sempre recalcula antes. Fonte que falha mantém os números gravados dela e aparece em aviso (antes o erro era engolido e os números sumiam).
+- Aba Publicar de KM, 1x1, KPI e Gestão: aviso de publicação desatualizada ou ainda não publicada.
+- 1x1: a "Última atualização" passa a contar os ajustes.
+- KM: CPK herdado do último mês lançado (com aviso) e mostrado com 2 casas; import de `calc.js` com versão.
+- Log de importação: período do KM pelas datas do arquivo e unidade; campo `avisos` gravado em toda importação.
 ### Adicionado
 - Fase KM: resumo por unidade, detalhe diário, tela de parâmetros, importação TXT/XLSX, publicação sem nomes/placas e regras Firestore locais. Código aguarda validação com planilhas reais antes do deploy.
 - Exportação de Montagem, PES e KM para cópias XLSM dos modelos oficiais, com rotina compartilhada no navegador; abas Exportar disponíveis para o administrador.

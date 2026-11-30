@@ -3,11 +3,11 @@
 // % quando a planilha tem), com o farol da formatação condicional. No rascunho, o admin vê de onde veio cada número
 // (passando o mouse), edita (✎), atualiza do Hub (↻) e vê o quadro do Kardex (OCO. 24, 28 e 1).
 // As funções pagina* são puras (dados → HTML) e servem à prévia local; as tela* usam o Firestore e o contexto do app.
-import { E, fi, fd, fp, nomeMes, seletorMes, mesesAdmin } from './views.js?v=20261130-1';
-import { CELULAS_KPI, BLOCOS_KPI, FONTES_KPI, ORIGENS_KPI, FATOR_CUBOS_KPI, calcularKPI, farolKPI, temDadosKPI, lerArquivoKPI } from './kpi.js?v=20261130-1';
-import { baixarKPI } from './exportar_kpi.js?v=20261130-1';
-import * as K from './dados_kpi.js?v=20261130-1';
-import * as D from './dados.js?v=20261130-1';
+import { E, fi, fd, fp, nomeMes, seletorMes, mesesAdmin, avisoPublicacao } from './views.js?v=20261130-2';
+import { CELULAS_KPI, BLOCOS_KPI, FONTES_KPI, ORIGENS_KPI, FATOR_CUBOS_KPI, calcularKPI, farolKPI, temDadosKPI, lerArquivoKPI } from './kpi.js?v=20261130-2';
+import { baixarKPI } from './exportar_kpi.js?v=20261130-2';
+import * as K from './dados_kpi.js?v=20261130-2';
+import * as D from './dados.js?v=20261130-2';
 
 const ehNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const COLUNAS = { 1: 'DISTRIBUIÇÃO', 2: 'DISTRIBUIÇÃO', 3: 'REMESSA E ESTOQUE', 4: 'FROTA/ DISTRIBUIÇÃO' };
@@ -110,19 +110,29 @@ async function topoKPI(ctx, aba, mes, titulo, comMes = true) {
 }
 const status = (data) => { const el = document.getElementById('statusAtualizacao'); if (el) el.textContent = data ? `Última atualização: ${data.toLocaleString('pt-BR')}` : 'Última atualização ainda não registrada'; };
 
-const autoFeito = new Set();
+// Rascunho do mês atual e do anterior: abrir a tela calcula os números dos outros acompanhamentos na hora, só para
+// mostrar (não grava nada). Gravar fica para o ↻ Atualizar do Hub e para o Publicar, que sempre recalcula antes.
+// Guarda o cálculo por 1 minuto, para a tela não recalcular tudo a cada edição.
+const autoCache = new Map();
+async function autoAoAbrir(mes) {
+  const c = autoCache.get(mes);
+  if (c && Date.now() - c.em < 60000) return c.a;
+  const a = await K.calcularAutomaticoKPI(mes);
+  autoCache.set(mes, { a, em: Date.now() });
+  return a;
+}
+const avisoFalhasKPI = (falhas) => falhas?.length ? `<div class="aviso"><b>Não consegui ler: ${E(falhas.join(', '))}.</b> Os números dessas fontes ficaram os últimos gravados. Confira o acompanhamento e use ↻ Atualizar do Hub.</div>` : '';
 async function telaPainel(ctx, mes) {
   ctx.html('<p class="small">Lendo o KPI…</p>');
   const adm = rascunho(ctx), topo = await topoKPI(ctx, 'painel', mes, `LOGÍSTICA E DISTRIBUIÇÃO - GRUPO CB · ${nomeMes(mes)}`);
-  // Rascunho do mês atual e do anterior: atualiza sozinho com os outros acompanhamentos (uma vez por abertura).
-  if (adm && !autoFeito.has(mes) && mes >= K.mesAnteriorKPI(ctx.mesAtual())) {
-    autoFeito.add(mes);
-    ctx.html(`${topo}<p class="small">Atualizando com os outros acompanhamentos do Hub…</p>`);
-    try { await K.atualizarAutomaticoKPI(mes); } catch { /* sem acesso: segue com o que já está gravado */ }
+  let autoNovo = null;
+  if (adm && mes >= K.mesAnteriorKPI(ctx.mesAtual())) {
+    ctx.html(`${topo}<p class="small">Calculando com os outros acompanhamentos do Hub…</p>`);
+    try { autoNovo = await autoAoAbrir(mes); } catch (e) { autoNovo = null; console.warn('KPI: automático não calculado', e); }
   }
-  const x = adm ? await K.lerEfetivoKPI(mes) : await K.lerPublicadoKPI(mes);
+  const x = adm ? await K.lerEfetivoKPI(mes, autoNovo) : await K.lerPublicadoKPI(mes);
   if (!x && !adm) { ctx.html(`${topo}<div class="aviso">O KPI de ${E(nomeMes(mes))} ainda não foi publicado.</div>`); ctx.ligarTopo((m) => `#/kpi/painel/${m}`); return; }
-  ctx.html(paginaKPI(x, { mes, admin: adm, topo }));
+  ctx.html(paginaKPI(x, { mes, admin: adm, topo: topo + (adm ? avisoFalhasKPI(x.falhas) : '') }));
   status(x?.atualizado); ctx.ligarTopo((m) => `#/kpi/painel/${m}`);
   const recarregar = () => telaPainel(ctx, mes);
   if (adm) ligarEdicaoKPI(document, x, (ed) => K.gravarEdicoesKPI(mes, ed), recarregar);
@@ -132,6 +142,7 @@ async function telaPainel(ctx, mes) {
     ba.disabled = true; msg.textContent = 'Lendo os outros acompanhamentos…';
     try {
       const r = await K.atualizarAutomaticoKPI(mes);
+      autoCache.delete(mes);
       msg.textContent = `✓ ${r.n} número(s) do Hub${r.falhas.length ? ` · sem acesso ou com erro: ${r.falhas.join(', ')}` : ''}`;
       setTimeout(recarregar, 1200);
     } catch (err) { msg.innerHTML = ctx.erro(err); ba.disabled = false; }
@@ -188,9 +199,19 @@ async function telaImportar(ctx, mes) {
 
 async function telaPublicar(ctx, mes) {
   const topo = await topoKPI(ctx, 'publicar', mes, `Publicar · ${nomeMes(mes)}`), link = `${location.origin}${location.pathname}#/kpi/painel/${mes}`;
-  ctx.html(`${topo}<p>Publica o painel do KPI de ${E(nomeMes(mes))} (sem o quadro do Kardex). Os leitores também podem exportar a planilha.</p><p><a class="btn sec" href="#/kpi/painel/${mes}">Conferir antes</a> <button class="btn" id="pub">Publicar KPI ${E(nomeMes(mes))}</button> <span id="msg"></span></p><h2>Link para enviar por e-mail</h2><p><input class="campo-link" type="text" readonly value="${E(link)}"> <button class="btn sec" id="copiar">Copiar</button></p>`);
+  const [pub, rasc] = await Promise.all([K.lerPublicadoKPI(mes), K.lerMesKPI(mes)]);
+  const rascEm = [rasc.atualizado, rasc.autoEm].filter(Boolean).sort((a, b) => b - a)[0] || null;
+  ctx.html(`${topo}${avisoPublicacao(pub?.atualizado || null, rascEm, 'Ao publicar, os números do Hub (Montagem, Retorno, Perdas, KM, 1x1, Fill rate) são recalculados na hora.')}<p>Publica o painel do KPI de ${E(nomeMes(mes))} (sem o quadro do Kardex). Os leitores também podem exportar a planilha.</p><p><a class="btn sec" href="#/kpi/painel/${mes}">Conferir antes</a> <button class="btn" id="pub">Publicar KPI ${E(nomeMes(mes))}</button> <span id="msg"></span></p><h2>Link para enviar por e-mail</h2><p><input class="campo-link" type="text" readonly value="${E(link)}"> <button class="btn sec" id="copiar">Copiar</button></p>`);
   document.getElementById('copiar').onclick = () => navigator.clipboard.writeText(link);
-  document.getElementById('pub').onclick = async (e) => { e.target.disabled = true; try { await K.publicarKPI(mes); document.getElementById('msg').innerHTML = '<span class="st ok">✓ publicado</span>'; } catch (err) { document.getElementById('msg').innerHTML = ctx.erro(err); } e.target.disabled = false; };
+  document.getElementById('pub').onclick = async (e) => {
+    e.target.disabled = true; document.getElementById('msg').textContent = 'Recalculando com os outros acompanhamentos e publicando…';
+    try {
+      const { falhas } = await K.publicarKPI(mes); autoCache.delete(mes);
+      await telaPublicar(ctx, mes);
+      document.getElementById('msg').innerHTML = `<span class="st ok">✓ publicado com os números do Hub de agora</span>${falhas.length ? ` <span class="st no">· não consegui ler ${E(falhas.join(', '))}: ficaram os últimos números gravados dessas fontes</span>` : ''}`;
+    } catch (err) { document.getElementById('msg').innerHTML = ctx.erro(err); }
+    e.target.disabled = false;
+  };
   ctx.ligarTopo((m) => `#/kpi/publicar/${m}`);
 }
 

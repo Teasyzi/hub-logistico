@@ -12,10 +12,10 @@ import { db, auth } from './firebase.js';
 import {
   collection, doc, getDoc, getDocs, query, where, writeBatch, setDoc, addDoc, serverTimestamp, orderBy, limit,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { calcular, motivos } from './calc.js?v=20261130-1';
-import { placarPES } from './pes.js?v=20261130-1';
-import { calcularKM, agregadoPublicado, aplicarAjustesKM, UNIDADES_KM } from './km.js?v=20261130-1';
-import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261130-1';
+import { calcular, motivos } from './calc.js?v=20261130-2';
+import { placarPES } from './pes.js?v=20261130-2';
+import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261130-2';
+import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261130-2';
 
 export const UNIDADES = {
   CBAR: { nome: 'DL Barreiras', cor: 1 },
@@ -153,7 +153,9 @@ export async function ultimaAtualizacaoMontagem(mes) {
 
 export async function registrarImportacao(info) {
   const acompanhamento = info.acompanhamento || (String(info.tipo || '').startsWith('km_') ? 'km' : 'montagem');
-  await addDoc(collection(db, 'importacao'), { ...info, acompanhamento, por: auth.currentUser?.email || null, em: serverTimestamp() });
+  // avisos: lista de textos curtos do que a leitura achou estranho (sempre gravada, mesmo vazia, para o log mostrar).
+  const avisos = Array.isArray(info.avisos) ? info.avisos.map(String).slice(0, 20) : [];
+  await addDoc(collection(db, 'importacao'), { ...info, avisos, acompanhamento, por: auth.currentUser?.email || null, em: serverTimestamp() });
 }
 
 export async function ultimasImportacoes(acompanhamento = 'montagem', n = 30) {
@@ -316,7 +318,9 @@ export async function lerRotasRevisaoKM(unidade, mes) {
   const [snap, parametros] = await Promise.all([getDoc(refKM(unidade, mes)), lerParametrosKM(unidade, mes)]);
   const d = snap.data() || {};
   const rotas = (d.rotas || []).map((r) => ({ ...r, unidade })).sort((a, b) => a.data.localeCompare(b.data) || String(a.secao || '').localeCompare(String(b.secao || '')));
-  return { rotas: aplicarAjustesKM(rotas, { [unidade]: d.ajustes || [] }), secoes: Array.isArray(d.secoes) ? d.secoes : null, parametros, abastecimentos: d.abastecimentos || [] };
+  const ajustadas = aplicarAjustesKM(rotas, { [unidade]: d.ajustes || [] });
+  const { orfaos } = casarAjustesKM(ajustadas.map((r) => ({ unidade, chave: r.chave })), { [unidade]: d.ajustes || [] });
+  return { rotas: ajustadas, orfaos: orfaos[unidade] || [], secoes: Array.isArray(d.secoes) ? d.secoes : null, parametros, abastecimentos: d.abastecimentos || [] };
 }
 
 // Ajustes = [{chave, motorista?, excluir?, idaVolta?}] e seções da montagem que entram no planejado.
@@ -375,8 +379,25 @@ export async function gravarAbastecimentosKM(linhas, extraidoEm = null) {
 export async function lerParametrosKM(unidade, mes) {
   const [base, doMes] = await Promise.all([lerBaseKM(unidade), getDoc(doc(db, 'km_parametro', `${unidade}_${mes}`)).then((s) => s.data()?.valores || {})]);
   const junta = (k) => ({ ...(base[k] || {}), ...(doMes[k] || {}) });
-  return { ...base, ...doMes, idaVolta: junta('idaVolta'), apelidos: junta('apelidos'), areas: junta('areas'), bases: junta('bases'),
+  // Mês sem CPK lançado (depois de nov/2026, que tem o valor fixo do código): usa o do último mês que tem
+  // (até 12 meses antes) e marca de onde veio, para a tela avisar.
+  const herdado = doMes.cpk == null && mes > '2026-11' ? await cpkHerdadoKM(unidade, mes) : null;
+  const cpk = doMes.cpk != null ? {} : herdado ? { cpk: herdado.cpk, cpkHerdadoDe: herdado.mes, ...(doMes.meta == null && herdado.meta != null ? { meta: herdado.meta } : {}) } : {};
+  return { ...base, ...doMes, ...cpk, idaVolta: junta('idaVolta'), apelidos: junta('apelidos'), areas: junta('areas'), bases: junta('bases'),
     cadastro: [...new Set([...(base.cadastro || []), ...(doMes.cadastro || [])])] };
+}
+// CPK (e meta) do último mês anterior que tem CPK lançado, até 12 meses para trás. Nov/2026 tem o valor fixo do
+// código (CPK_NOV_2026 em km.js) quando não foi lançado: por isso ele não precisa estar no banco.
+export async function cpkHerdadoKM(unidade, mes) {
+  const meses = []; let m = mes;
+  for (let i = 0; i < 12; i++) { m = mesAnteriorKM(m); meses.push(m); }
+  const docs = await Promise.all(meses.map((x) => getDoc(doc(db, 'km_parametro', `${unidade}_${x}`))));
+  for (let i = 0; i < meses.length; i++) {
+    const v = docs[i].data()?.valores;
+    if (v?.cpk != null) return { mes: meses[i], cpk: v.cpk, meta: v.meta ?? null };
+    if (meses[i] === '2026-11' && CPK_NOV_2026_KM[unidade] != null) return { mes: meses[i], cpk: CPK_NOV_2026_KM[unidade], meta: v?.meta ?? null };
+  }
+  return null;
 }
 export async function lerParametrosMesKM(unidade, mes) {
   return (await getDoc(doc(db, 'km_parametro', `${unidade}_${mes}`))).data()?.valores || {};
