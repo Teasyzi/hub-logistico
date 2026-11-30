@@ -166,6 +166,12 @@ export async function ultimasImportacoes(acompanhamento = 'montagem', n = 30) {
   }).slice(0, n);
 }
 
+// Log central (Central de Importação): as últimas importações de todos os acompanhamentos, com o acompanhamento resolvido.
+export async function importacoesRecentes(n = 100) {
+  const s = await getDocs(query(collection(db, 'importacao'), orderBy('em', 'desc'), limit(n)));
+  return s.docs.map((d) => d.data()).map((r) => ({ ...r, acompanhamento: r.acompanhamento || (String(r.tipo || '').startsWith('km_') ? 'km' : 'montagem') }));
+}
+
 async function doMes(col, centro, mes) {
   const s = await getDocs(query(collection(db, col), where('centro', '==', centro), where('mes', '==', mes)));
   return s.docs.map((d) => ({ id: d.id, ...d.data() }));

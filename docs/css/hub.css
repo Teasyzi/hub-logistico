@@ -250,5 +250,6 @@ svg text.fr-pct{font-size:10px;font-weight:700}svg text.fr-pct.ok{fill:var(--goo
 .cm-av{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--mid)}
 .cm-l-erro td:not([rowspan]){background:var(--badbg)}.cm-l-aviso td:not([rowspan]){background:var(--midbg)}
 .cm-l-erro .cm-av,.cm-l-aviso .cm-av{color:inherit}.cm-nota{color:var(--muted);margin-top:4px}
+.cm-check{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 12px}.cm-check b{font-size:13px}
 .ag-top{margin:4px 0 0;padding-left:18px}.ag-top li{margin:4px 0}
 .ag-card{margin-bottom:16px}

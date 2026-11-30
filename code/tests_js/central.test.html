@@ -90,6 +90,29 @@ try {
 
   // 9) Lote: o mesmo dia e unidade duas vezes no mesmo acompanhamento vira aviso.
   const lote = await C.analisarLote([arqWB(montN(), 'MONTAGEM DAS CARGAS - CB NORTE - NOVEMBRO.xlsx'), arqWB(montN(), 'MONTAGEM DAS CARGAS - CB NORTE - NOVEMBRO (1).xlsx')], op);
+  // 10) Fase 2: todo destino lido traz o que o leitor leu ('lido') para a gravação não reler o arquivo.
+  ok('Todo destino sem erro traz o lido (Montagem, 1x1)', lote.every((x) => x.destinos.every((d) => d.erro || d.lido != null)), J(lote.map((x) => x.destinos.map((d) => [d.ac, d.lido != null]))));
+
+  // 11) Toda combinação tipo > acompanhamento que a análise pode gerar tem gravação em central_gravar.js.
+  const src = await (await fetch('../../docs/js/central_gravar.js?v=20261130-4')).text();
+  const combos = ['montagem_da>km', 'montagem_da>transportes', 'resumo_dl>montagem', 'resumo_dl>km', 'escala_dl>transportes', 'venda_dl>montagem', 'retorno_dl>montagem',
+    'montagem_planilha>montagem', 'reprog_dl_planilha>montagem', 'reprog_base>reprog', 'reprog_diaadia>reprog', 'vdpdr007>reprog', 'cargas>cargas', 'insuficiencia>fillrate',
+    'retorno_bi>retorno', 'perdas_dl>perdas', 'perdas_dl>gestao', 'produtos>perdas', 'produtos>fillrate', 'kpi_mes>kpi', 'kpi_mes>gestao', 'metas_perdas>kpi', 'abastecimentos>km'];
+  const faltam = combos.filter((k) => !src.includes(`'${k}'`));
+  ok('Gravação cobre todas as combinações (Montadores à parte)', !faltam.length && /montadores_lista/.test(src), faltam.join(', '));
+
+  // 12) Ordem: BASE do REPROG antes do TXT; planilha da Montagem antes da Reprogramação; Montadores por último.
+  const G = await import('../../docs/js/central_gravar.js?v=20261130-4');
+  ok('Ordem de gravação', G.prioridade('reprog_base') < G.prioridade('vdpdr007') && G.prioridade('montagem_planilha') < G.prioridade('reprog_dl_planilha')
+    && G.prioridade('reprog_dl_planilha') < G.prioridade('resumo_dl') && G.prioridade('montadores_lista') > G.prioridade('kpi_mes'));
+
+  // 13) Abastecimentos: a extração é o dia em que o arquivo foi salvo (no máximo hoje), como na aba do KM.
+  const kmsTxt = "Placa\tData Abastec\tKm's Percorridos\tN. local atual\nABC1D23\t03/11/2026\t120\tMATRIZ\n";
+  a = await C.analisarArquivo({ ...arqTxt(kmsTxt, 'KMS.txt'), lastModified: new Date(2026, 10, 28, 12).getTime() }, op);
+  ok('Data do arquivo = dia em que foi salvo', a.dataArquivo === '2026-11-28', a.dataArquivo);
+  a = await C.analisarArquivo({ ...arqTxt(kmsTxt, 'KMS.txt'), lastModified: new Date(2026, 11, 5, 12).getTime() }, op);
+  ok('Data do arquivo no futuro vira hoje', a.dataArquivo === '2026-11-30', a.dataArquivo);
+
   ok('Lote: cópia do mesmo dia avisa uma vez em cada destino', lote[1].destinos.every((d) => d.avisos.filter((x) => /repete o que "MONTAGEM DAS CARGAS - CB NORTE - NOVEMBRO.xlsx"/.test(x)).length === 1) && !lote[0].destinos.some((d) => d.avisos.some((x) => /repete/.test(x))), J(lote[1].destinos));
 } catch (e) { ok(`erro inesperado: ${e.message}`, false, e.stack); }
 document.getElementById('fim').textContent = `${ok_} ok, ${falhas} falha(s)`;

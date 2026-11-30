@@ -923,7 +923,7 @@ async function telaCargasPublicar(dataPedida) {
 
 // ---------------------------------------------------------------- painel principal e acessos (admin)
 async function telaPainel() {
-  html(`<p><a class="btn" href="#/central">Central de Importação →</a> <span class="small">solte todos os arquivos do dia (fase 1: só análise)</span></p><section class="bloco ag-card" id="agendaCard"><div class="faixa">Agenda do admin</div><div class="corpo"><p class="small">Montando a agenda…</p></div></section>${painelPrincipal()}`);
+  html(`<p><a class="btn" href="#/central">Central de Importação →</a> <span class="small">solte todos os arquivos do dia, confira e grave de uma vez</span></p><section class="bloco ag-card" id="agendaCard"><div class="faixa">Agenda do admin</div><div class="corpo"><p class="small">Montando a agenda…</p></div></section>${painelPrincipal()}`);
   cardAgenda(document.getElementById('agendaCard'));
   ligarCopiarPainel($app);
   await preencherPainel($app, leitoresPainel(mesAtual()));

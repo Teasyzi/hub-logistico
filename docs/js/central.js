@@ -1,6 +1,6 @@
-// Central de Importação — Fase 1: só ANALISA. Reconhece cada arquivo do dia, lê com os mesmos leitores das abas
+// Central de Importação — análise: só lê. Reconhece cada arquivo do dia, lê com os mesmos leitores das abas
 // Importar de cada acompanhamento e diz para quais acompanhamentos ele vai, com unidade, período e avisos.
-// Nada é gravado aqui (nenhum import de dados*.js além do que os leitores já trazem).
+// Nada é gravado aqui: cada destino guarda em 'lido' o que o leitor leu, e central_gravar.js grava.
 import { detectar, ehListagemHTML, lerKMsTXT, lerKMsHTML, lerRotasMontagemKM, lerPlanejamentoKM, mesDoNomeKM, lerResumo, lerVenda, lerRetorno,
   lerMontagemLegada, lerReprogLegada } from './importar.js?v=20261130-4';
 import { lerArquivoTX } from './transportes.js?v=20261130-4';
@@ -14,17 +14,17 @@ import { lerListaDiaria } from './montadores.js?v=20261130-4';
 import { ehConsultaCargas, lerConsultaCargas } from './cargas.js?v=20261130-4';
 
 export const ACOMPANHAMENTOS = {
-  montagem: { nome: 'Montagem de Cargas', link: '#/montagem/importar' },
-  km: { nome: 'KM planejado × realizado', link: '#/km/importar' },
-  transportes: { nome: 'Transportes 1x1', link: '#/transportes/importar' },
-  montadores: { nome: 'Montadores', link: '#/montadores/importar' },
-  cargas: { nome: 'Cargas em aberto', link: '#/cargas/importar' },
-  reprog: { nome: 'REPROG (DAs)', link: '#/reprog/importar' },
-  fillrate: { nome: 'Fill rate', link: '#/fillrate/importar' },
-  perdas: { nome: 'Perdas de Estoque', link: '#/perdas/importar' },
-  retorno: { nome: 'Retorno por motivo', link: '#/retorno/importar' },
-  kpi: { nome: 'KPI', link: '#/kpi/importar' },
-  gestao: { nome: 'Gestão à vista', link: '#/gestao/importar' },
+  montagem: { nome: 'Montagem de Cargas', link: '#/montagem/importar', conferir: '#/montagem/resumo' },
+  km: { nome: 'KM planejado × realizado', link: '#/km/importar', conferir: '#/km/resumo' },
+  transportes: { nome: 'Transportes 1x1', link: '#/transportes/importar', conferir: '#/transportes/resumo' },
+  montadores: { nome: 'Montadores', link: '#/montadores/importar', conferir: '#/montadores/NORTE' },
+  cargas: { nome: 'Cargas em aberto', link: '#/cargas/importar', conferir: '#/cargas/resumo' },
+  reprog: { nome: 'REPROG (DAs)', link: '#/reprog/importar', conferir: '#/reprog/NORTE' },
+  fillrate: { nome: 'Fill rate', link: '#/fillrate/importar', conferir: '#/fillrate/resumo' },
+  perdas: { nome: 'Perdas de Estoque', link: '#/perdas/importar', conferir: '#/perdas/CBAR' },
+  retorno: { nome: 'Retorno por motivo', link: '#/retorno/importar', conferir: '#/retorno/NORTE' },
+  kpi: { nome: 'KPI', link: '#/kpi/importar', conferir: '#/kpi/painel' },
+  gestao: { nome: 'Gestão à vista', link: '#/gestao/importar', conferir: '#/gestao/CBAR' },
 };
 export const UNIDADES = { NORTE: 'CB Norte', SUL: 'CB Sul', CBAR: 'Barreiras', CCRT: 'Juazeiro' };
 
@@ -166,11 +166,11 @@ function destinosDe(tipo, c) {
   const { wb, nome, mes, mesArq, s } = c;
   switch (tipo) {
     case 'montagem_da': {
-      const km = destino('km', 'rotas planejadas (km, placa, motorista)', () => kmRotas(lerRotasMontagemKM(wb, mesArq), 'rotas'));
+      const km = destino('km', 'rotas planejadas (km, placa, motorista)', () => { const rotas = lerRotasMontagemKM(wb, mesArq); return { ...kmRotas(rotas, 'rotas'), lido: rotas }; });
       const tx = destino('transportes', 'cargas do dia (ajudantes, cubagem)', () => {
         const x = deS(s.transportes);
         if (!/^montagem/.test(x?.tipo || '')) throw new Error('O leitor do 1x1 não achou Placa + Ajudantes + Cubagem no cabeçalho das abas.');
-        return tx1x1(x);
+        return { ...tx1x1(x), lido: x };
       });
       // Os dois leitores de hoje leem o mesmo arquivo de jeitos diferentes: diferença de unidade ou de dias vira aviso.
       if (!km.erro && !tx.erro) {
@@ -186,120 +186,124 @@ function destinosDe(tipo, c) {
         if (!wb.Sheets.Paradas) throw new Error('Sem a aba Paradas: a Montagem não lê este Resumo.');
         const p = lerResumo(wb), u = centroParaUnidade(p.centro);
         const av = p.data && p.data > c.hoje ? ['data do Resumo depois de hoje: confira se é o dia certo'] : [];
-        return { unidades: u ? [u] : [], dias: p.data ? [p.data] : [], linhas: 1, detalhe: `planejamento de ${p.data ? fd(p.data) : '?'}`, avisos: av };
+        return { unidades: u ? [u] : [], dias: p.data ? [p.data] : [], linhas: 1, detalhe: `planejamento de ${p.data ? fd(p.data) : '?'}`, avisos: av, lido: p };
       });
       const km = destino('km', 'rotas planejadas (Resumo)', () => {
-        const r = kmRotas(lerPlanejamentoKM(wb, mesArq, null), 'cargas');
+        const rotas = lerPlanejamentoKM(wb, mesArq, null), r = { ...kmRotas(rotas, 'cargas'), lido: rotas };
         if (r.dias.length > 1) r.avisos = [`o Resumo trouxe ${r.dias.length} dias diferentes`];
+        if (r.dias[0] > c.hoje) r.avisos = [...(r.avisos || []), 'data do Resumo depois de hoje: confira se é o dia certo'];
         return r;
       });
       if (!mont.erro && !km.erro && mont.dias.join() !== km.dias.join()) km.avisos.push(`data diferente da lida pela Montagem (${mont.dias.map(fd).join(',')})`);
       return [mont, km];
     }
     case 'escala_dl':
-      return [destino('transportes', 'cargas do dia (ajudantes, cubagem)', () => tx1x1(deS(s.transportes)))];
+      return [destino('transportes', 'cargas do dia (ajudantes, cubagem)', () => { const x = deS(s.transportes); return { ...tx1x1(x), lido: x }; })];
     case 'venda_dl': case 'retorno_dl': {
       const aba = wb.SheetNames.find((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }).slice(0, 30)
         .some((l) => l && l.some((v) => v != null && String(v).trim() === 'Transporte')));
       return [destino('montagem', tipo === 'venda_dl' ? 'venda por transporte' : 'retorno por transporte', () => {
         const ls = (tipo === 'venda_dl' ? lerVenda : lerRetorno)(wb.Sheets[aba]);
-        return { unidades: unicos(ls.map((l) => centroParaUnidade(l.centro))), dias: dias(ls.map((l) => l.data)), linhas: ls.length, detalhe: `${ls.length} linhas` };
+        return { unidades: unicos(ls.map((l) => centroParaUnidade(l.centro))), dias: dias(ls.map((l) => l.data)), linhas: ls.length, detalhe: `${ls.length} linhas`, lido: ls };
       })];
     }
     case 'montagem_planilha':
       return [destino('montagem', 'venda, retorno, planejamento e parâmetros do mês', () => {
         const x = lerMontagemLegada(wb);
         return { unidades: ['CBAR', 'CCRT'], dias: dias(x.plan.map((p) => p.data)), linhas: x.venda.length + x.retorno.length + x.plan.length,
-          detalhe: `${x.venda.length} venda · ${x.retorno.length} retorno · ${x.plan.length} dias planejados` };
+          detalhe: `${x.venda.length} venda · ${x.retorno.length} retorno · ${x.plan.length} dias planejados`, lido: x };
       })];
     case 'reprog_dl_planilha':
       return [destino('montagem', 'reprogramação dos DLs por dia', () => {
         const x = lerReprogLegada(wb);
-        return { unidades: unicos(x.map((r) => r.centro)), dias: dias(x.map((r) => r.data)), linhas: x.length, detalhe: `${x.length} dias` };
+        return { unidades: unicos(x.map((r) => r.centro)), dias: dias(x.map((r) => r.data)), linhas: x.length, detalhe: `${x.length} dias`, lido: x };
       })];
     case 'reprog_base':
       return [destino('reprog', 'cadastro de clientes', () => {
         const x = deS(s.reprog);
         return { unidades: Object.keys(x.bases), linhas: Object.values(x.bases).reduce((a, b) => a + (b.n || 0), 0),
-          detalhe: `cadastro${x.dataBase ? ` atualizado em ${fd(x.dataBase)}/${x.dataBase.slice(0, 4)}` : ''}` };
+          detalhe: `cadastro${x.dataBase ? ` atualizado em ${fd(x.dataBase)}/${x.dataBase.slice(0, 4)}` : ''}`, lido: x };
       })];
     case 'reprog_diaadia':
       return [destino('reprog', 'pedidos reprogramados por dia', () => {
         const x = deS(s.reprog);
         const av = x.dias.filter((d) => d.outra).map((d) => `${fd(d.dia)}: duas abas do mesmo dia (${d.outra} ficou de fora)`);
-        return { dias: x.dias.map((d) => d.dia), linhas: x.dias.length, detalhe: `${x.dias.length} dias`, avisos: av, notas: ['a revenda (Norte/Sul) sai do cadastro de clientes, na gravação'] };
+        return { dias: x.dias.map((d) => d.dia), linhas: x.dias.length, detalhe: `${x.dias.length} dias`, avisos: av, notas: ['a revenda (Norte/Sul) sai do cadastro de clientes, na gravação'], lido: x };
       })];
     case 'cargas':
       return [destino('cargas', 'foto das cargas em aberto', () => {
-        const { linhas, ignoradas } = lerConsultaCargas(wb);
-        return { unidades: unicos(linhas.map((l) => l.rev)), dias: [c.hoje], linhas: linhas.length, detalhe: `${linhas.length} linhas`,
-          avisos: [...(ignoradas ? [`${ignoradas} linha(s) sem revenda ou emissão`] : []), 'data da extração = hoje (o nome do arquivo não traz a data)'] };
+        // Como na aba: data da extração = dia em que o arquivo foi salvo (o nome é um GUID e não traz a data).
+        const { linhas, ignoradas } = lerConsultaCargas(wb), data = c.dataArquivo;
+        const emissaoAte = linhas.map((l) => l.emissao).sort().at(-1);
+        if (emissaoAte && emissaoAte > data) throw new Error(`Há emissões depois da data da extração (${fd(emissaoAte)}): confira o arquivo.`);
+        return { unidades: unicos(linhas.map((l) => l.rev)), dias: [data], linhas: linhas.length, detalhe: `${linhas.length} linhas · extração de ${fd(data)}`,
+          avisos: ignoradas ? [`${ignoradas} linha(s) sem revenda ou emissão`] : [], notas: ['data da extração = dia em que o arquivo foi salvo'], lido: { linhas, data } };
       })];
     case 'montadores_lista':
       return [destino('montadores', 'produção do dia por montador', () => {
         const x = lerListaDiaria(c.wbDatas || wb, c.file);
-        return { dias: [x.data], linhas: x.registros.length, detalhe: `${x.registros.length} montadores`, notas: ['a unidade sai do cadastro DA/DL, na gravação'] };
+        return { dias: [x.data], linhas: x.registros.length, detalhe: `${x.registros.length} montadores`, notas: ['a unidade sai do cadastro DA/DL, na gravação'], lido: c.file };
       })];
     case 'insuficiencia':
       return [destino('fillrate', 'insuficiência por produto e dia', () => {
         const x = deS(s.fillrate), us = unicos(Object.values(x.meses).flatMap((m) => Object.keys(m)));
         const ds = dias(Object.values(x.meses).flatMap((m) => Object.values(m).flatMap((u) => u.linhas.map((l) => l.data))));
         return { unidades: us, dias: ds, linhas: x.linhas, detalhe: `${x.linhas} linhas${x.produtosCadastro ? ` · cadastro de ${x.produtosCadastro} produtos` : ''}`,
-          avisos: x.ignoradas.length ? [`DA não reconhecido: ${x.ignoradas.join(', ')}`] : [] };
+          avisos: x.ignoradas.length ? [`DA não reconhecido: ${x.ignoradas.join(', ')}`] : [], lido: x };
       })];
     case 'retorno_bi':
       return [destino('retorno', 'retorno por motivo / motorista', () => {
         const x = deS(s.retorno), us = Object.keys(x.unidades);
         return { unidades: us, dias: [], mes, linhas: us.length, detalhe: x.tipo,
-          avisos: [`o BI não traz a data: vai para ${mes} (mês de referência)`, ...(x.ignoradas.length ? [`revenda não reconhecida: ${x.ignoradas.join(', ')}`] : [])] };
+          avisos: [`o BI não traz a data: vai para ${mes} (mês de referência)`, ...(x.ignoradas.length ? [`revenda não reconhecida: ${x.ignoradas.join(', ')}`] : [])], lido: x };
       })];
     case 'perdas_dl': {
       const out = [destino('perdas', 'movimentos (MB59), inventário e cadastro', () => {
         const x = deS(s.perdas);
         const av = [...(x.foraDoMes ? [`${x.foraDoMes} linha(s) do MB59 lançadas fora de ${x.mes} ficam de fora`] : []), ...(!x.mes ? ['o nome do arquivo não traz "AAAA - MM": o inventário usa o mês de referência'] : [])];
         return { unidades: x.dl ? [x.dl] : [], dias: dias(x.movimentos.map((m) => m.data)), mes: x.mes, linhas: x.movimentos.length + x.inventario.length,
-          detalhe: x.tipo, avisos: av };
+          detalhe: x.tipo, avisos: av, lido: x };
       })];
       if (s.gestao.v?.tipo === 'Perdas de estoque (PERDAS TOTAL)' || /PERDAS TOTAL|arquivo de Perdas/.test(s.gestao.erro || '')) out.push(destino('gestao', 'PERDAS TOTAL do mês (linha 26)', () => {
         const x = deS(s.gestao);
-        return { unidades: Object.keys(x.unidades), mes: `${x.ano}-${String(x.mes).padStart(2, '0')}`, linhas: 1, detalhe: 'total da aba Resumo' };
+        return { unidades: Object.keys(x.unidades), mes: `${x.ano}-${String(x.mes).padStart(2, '0')}`, linhas: 1, detalhe: 'total da aba Resumo', lido: x };
       }));
       return out;
     }
     case 'produtos': {
       const out = [];
-      if (s.perdas.v?.referencia) out.push(destino('perdas', 'base de referência de produtos', () => ({ linhas: Object.keys(s.perdas.v.referencia).length, detalhe: `${Object.keys(s.perdas.v.referencia).length} produtos` })));
-      if (s.fillrate.v?.cadastro) out.push(destino('fillrate', 'cadastro de produtos (código reduzido)', () => ({ linhas: s.fillrate.v.produtosCadastro, detalhe: `${s.fillrate.v.produtosCadastro} produtos` })));
+      if (s.perdas.v?.referencia) out.push(destino('perdas', 'base de referência de produtos', () => ({ linhas: Object.keys(s.perdas.v.referencia).length, detalhe: `${Object.keys(s.perdas.v.referencia).length} produtos`, lido: s.perdas.v })));
+      if (s.fillrate.v?.cadastro) out.push(destino('fillrate', 'cadastro de produtos (código reduzido)', () => ({ linhas: s.fillrate.v.produtosCadastro, detalhe: `${s.fillrate.v.produtosCadastro} produtos`, lido: s.fillrate.v })));
       return out;
     }
     case 'kpi_mes':
       return [
         destino('kpi', 'células de entrada do mês', () => {
           const x = deS(s.kpi), ms = Object.keys(x.meses);
-          return { mes: ms[0], linhas: ms.reduce((a, m) => a + x.meses[m].length, 0), detalhe: `${ms.join(', ')}` };
+          return { mes: ms[0], linhas: ms.reduce((a, m) => a + x.meses[m].length, 0), detalhe: `${ms.join(', ')}`, lido: x };
         }),
         destino('gestao', 'indicadores copiados do KPI (DLs)', () => {
           const x = deS(s.gestao);
-          return { unidades: Object.keys(x.unidades), mes: `${x.ano}-${String(x.mes).padStart(2, '0')}`, linhas: Object.values(x.unidades).reduce((a, l) => a + l.length, 0), detalhe: 'linhas da Gestão' };
+          return { unidades: Object.keys(x.unidades), mes: `${x.ano}-${String(x.mes).padStart(2, '0')}`, linhas: Object.values(x.unidades).reduce((a, l) => a + l.length, 0), detalhe: 'linhas da Gestão', lido: x };
         }),
       ];
     case 'metas_perdas':
       return [destino('kpi', 'metas de perdas por mês', () => {
         const x = deS(s.kpi);
-        return { linhas: Object.keys(x.meses).length, detalhe: `${Object.keys(x.meses).length} meses` };
+        return { linhas: Object.keys(x.meses).length, detalhe: `${Object.keys(x.meses).length} meses`, lido: x };
       })];
     case 'abastecimentos':
       return [destino('km', 'realizado (abastecimentos)', () => {
         const ls = c.abastecimentos;
         return { unidades: unicos(ls.map((l) => l.unidade)), dias: dias(ls.map((l) => l.data)), linhas: ls.length, detalhe: `${ls.length} abastecimentos`,
-          notas: ['reimportar substitui os dias que a listagem cobre'] };
+          notas: ['reimportar substitui os dias que a listagem cobre'], lido: ls };
       })];
     case 'vdpdr007':
       return [destino('reprog', 'pedidos reprogramados do dia', () => {
         const x = c.vdpdr;
         // Unidade provisória pelo nome do arquivo ("REPROG N.TXT"); a gravação confirma pelo cadastro de clientes.
         return { unidades: x.revendaArq ? [x.revendaArq] : [], dias: x.dia ? [x.dia] : [], linhas: x.pedidos.length, detalhe: `${x.pedidos.length} pedidos${x.revendaArq ? ` · nome do arquivo indica ${UNIDADES[x.revendaArq]}` : ''}`,
-          avisos: [...(x.avisos || []), ...(x.dia ? [] : ['sem o período (PERIODO DE …)'])], notas: ['a revenda é confirmada pelo cadastro de clientes, na gravação'] };
+          avisos: [...(x.avisos || []), ...(x.dia ? [] : ['sem o período (PERIODO DE …)'])], notas: ['a revenda é confirmada pelo cadastro de clientes, na gravação'], lido: x };
       })];
     default:
       return [];
@@ -313,18 +317,21 @@ const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${Strin
 // Devolve {arquivo, tipo, nome, soNaAba?, destinos, ignorados: {ac: texto}, avisos, erro?}.
 export async function analisarArquivo(file, opcoes = {}) {
   const mes = opcoes.mes, hoje = opcoes.hoje || hojeISO(), nome = file.name;
-  const base = { arquivo: nome, tipo: null, nome: null, destinos: [], ignorados: {}, avisos: [] };
+  // Dia em que o arquivo foi salvo (no máximo hoje): extração da Consulta BI e da listagem de abastecimentos, como nas abas.
+  const salvo = file.lastModified ? new Date(file.lastModified - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) : hoje;
+  const dataArquivo = salvo < hoje ? salvo : hoje;
+  const base = { arquivo: nome, tipo: null, nome: null, destinos: [], ignorados: {}, avisos: [], dataArquivo, mes };
   try {
     const buf = await file.arrayBuffer();
     const inicio = new TextDecoder('windows-1252').decode(buf.slice(0, 512));
     if (/\.txt$/i.test(nome)) {
       const t = new TextDecoder('windows-1252').decode(buf);
-      if (ehTxtRP(t)) return fechar({ ...base, tipo: 'vdpdr007' }, { vdpdr: lerTxtRP(t, nome), hoje });
-      return fechar({ ...base, tipo: 'abastecimentos' }, { abastecimentos: lerKMsTXT(t), hoje });
+      if (ehTxtRP(t)) return fechar({ ...base, tipo: 'vdpdr007' }, { vdpdr: lerTxtRP(t, nome), hoje, dataArquivo });
+      return fechar({ ...base, tipo: 'abastecimentos' }, { abastecimentos: lerKMsTXT(t), hoje, dataArquivo });
     }
     if (ehListagemHTML(inicio)) {
       const html = new TextDecoder('windows-1252').decode(buf);
-      if (/data\s*(<br\s*\/?>)?\s*abastec/i.test(html)) return fechar({ ...base, tipo: 'abastecimentos' }, { abastecimentos: lerKMsHTML(html), hoje });
+      if (/data\s*(<br\s*\/?>)?\s*abastec/i.test(html)) return fechar({ ...base, tipo: 'abastecimentos' }, { abastecimentos: lerKMsHTML(html), hoje, dataArquivo });
       return { ...base, erro: 'Página HTML que não é a listagem de abastecimentos.' };
     }
     const wb = XLSX.read(buf, { type: 'array', cellDates: false, cellFormula: false, cellStyles: false });
@@ -333,7 +340,7 @@ export async function analisarArquivo(file, opcoes = {}) {
     const tipo = classificar(wb, s);
     const r = { ...base, tipo };
     if (mesArq !== mes && ['montagem_da', 'resumo_dl', 'escala_dl'].includes(tipo)) r.avisos.push(`o nome do arquivo indica ${mesArq}; o mês de referência (${mes}) não vale para ele`);
-    const ctx = { wb, nome, mes, mesArq, s, file, hoje };
+    const ctx = { wb, nome, mes, mesArq, s, file, hoje, dataArquivo };
     if (tipo === 'montadores_lista') ctx.wbDatas = XLSX.read(buf, { type: 'array', cellDates: true });
     const fim = fechar(r, ctx);
     const usados = new Set(fim.destinos.map((d) => d.ac));
