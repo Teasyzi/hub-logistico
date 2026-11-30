@@ -79,6 +79,8 @@ export function detectar(wb, contexto) {
   const abas = new Set(wb.SheetNames);
   if (contexto === 'montagem' && abas.has('Resumo Geral') && abas.has('Paradas')) return 'resumo';
   if (abas.has('Planejado Norte') || abas.has('Planejado Sul') || abas.has('Planejado Barreiras') || abas.has('Planejado Juazeiro')) return 'km_historico';
+  // Escalas dos DLs (motoristas e ajudantes) são do 1x1 e não têm km; as abas por dia pareceriam montagem.
+  if (wb.SheetNames.some((n) => linhas(wb.Sheets[n]).slice(0, 3).some((l) => l && l.some((v) => /entregas 1x1|escala motoristas e auxiliares/i.test(String(v ?? '')))))) return 'escala_1x1';
   if ([...abas].some((n) => /MONTAGEM.*CARGAS/i.test(n)) || [...abas].some((n) => /^(\d{1,2}|\d{1,2}-\d{1,2})$/.test(n))) return 'km_rotas';
   if (abas.has('Resumo Geral')) {
     const ws = wb.Sheets['Resumo Geral'], ls = linhas(ws);
@@ -413,6 +415,7 @@ export async function lerArquivo(file, opcoes = {}) {
   }
   const wb = XLSX.read(buf, { type: 'array', cellDates: false, cellFormula: false, cellStyles: false });
   const tipo = detectar(wb, opcoes.contexto);
+  if (tipo === 'escala_1x1') return { tipo };
   if (tipo === 'venda') return { tipo, linhas: lerVenda(wb.Sheets[abaCom(wb, 'Transporte')]) };
   if (tipo === 'retorno') return { tipo, linhas: lerRetorno(wb.Sheets[abaCom(wb, 'Transporte')]) };
   if (tipo === 'resumo') return { tipo, plan: lerResumo(wb) };

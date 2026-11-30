@@ -4,29 +4,29 @@ import { auth } from './firebase.js';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import * as D from './dados.js?v=20261127-2';
-import { lerArquivo, num } from './importar.js?v=20261127-2';
-import * as V from './views.js?v=20261127-2';
-import { hojeKM } from './km.js?v=20261127-2';
-import { rotearPerdas } from './perdas_telas.js?v=20261127-2';
-import { rotearRetorno } from './retorno_telas.js?v=20261127-2';
-import { rotearFR } from './fillrate_telas.js?v=20261127-2';
-import { rotearTX } from './transportes_telas.js?v=20261127-2';
-import { rotearGV } from './gestao_telas.js?v=20261127-2';
-import { rotearRP } from './reprog_telas.js?v=20261127-2';
-import { rotearKPI } from './kpi_telas.js?v=20261127-2';
-import { diasDoMes } from './calc.js?v=20261127-2';
-import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261127-2';
-import { exportarPES } from './exportar_pes.js?v=20261127-2';
-import { exportarMontagem } from './exportar_montagem.js?v=20261127-2';
-import { exportarKM } from './exportar_km.js?v=20261127-2';
-import { conectarModeloExportacao } from './modelos.js?v=20261127-2';
-import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261127-2';
-import { exportarMontadores } from './exportar_montadores.js?v=20261127-2';
-import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261127-2';
-import { baixarCargas } from './exportar_cargas.js?v=20261127-2';
-import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261127-2';
-import { leitoresPainel } from './dados_painel.js?v=20261127-2';
+import * as D from './dados.js?v=20261130-1';
+import { lerArquivo, num } from './importar.js?v=20261130-1';
+import * as V from './views.js?v=20261130-1';
+import { hojeKM } from './km.js?v=20261130-1';
+import { rotearPerdas } from './perdas_telas.js?v=20261130-1';
+import { rotearRetorno } from './retorno_telas.js?v=20261130-1';
+import { rotearFR } from './fillrate_telas.js?v=20261130-1';
+import { rotearTX } from './transportes_telas.js?v=20261130-1';
+import { rotearGV } from './gestao_telas.js?v=20261130-1';
+import { rotearRP } from './reprog_telas.js?v=20261130-1';
+import { rotearKPI } from './kpi_telas.js?v=20261130-1';
+import { diasDoMes } from './calc.js?v=20261130-1';
+import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261130-1';
+import { exportarPES } from './exportar_pes.js?v=20261130-1';
+import { exportarMontagem } from './exportar_montagem.js?v=20261130-1';
+import { exportarKM } from './exportar_km.js?v=20261130-1';
+import { conectarModeloExportacao } from './modelos.js?v=20261130-1';
+import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261130-1';
+import { exportarMontadores } from './exportar_montadores.js?v=20261130-1';
+import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261130-1';
+import { baixarCargas } from './exportar_cargas.js?v=20261130-1';
+import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261130-1';
+import { leitoresPainel } from './dados_painel.js?v=20261130-1';
 
 const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
@@ -596,7 +596,7 @@ function ligarEdicaoKM(unidade, mes, lancamentos) {
 async function telaKMImportar() {
   const mes = mesP(location.hash.split('/')[3]) || mesAtual(), topo = await topoKM('importar', mes, 'Importar arquivos', false);
   const hist = historicoKM(await D.ultimasImportacoes('km'));
-  html(`${topo}<p class="sub">Listagem de abastecimentos (KMS.xls ou o TXT) e planilhas de rotas. Reimportar a listagem substitui os dias que ela cobre. Os dados são lidos neste navegador; nomes e placas ficam restritos à área administrativa.</p>
+  html(`${topo}<p class="sub">Listagem de abastecimentos (KMS.xls ou o TXT) e planilhas de rotas: montagem das cargas (CB Norte e CB Sul) e Resumo de Planejamento (Barreiras e Juazeiro). Reimportar a listagem substitui os dias que ela cobre. Os dados são lidos neste navegador; nomes e placas ficam restritos à área administrativa.</p>
 <label>Mês das abas de montagem sem mês/ano <input id="mesImport" type="month" value="${mes}"></label> <label>Unidade para Resumo: <select id="unidadeImport"><option value="AUTO">Detectar pelo arquivo</option><option value="CBAR">Barreiras</option><option value="CCRT">Juazeiro</option></select></label>
 <div class="drop" id="drop"><p>Arraste a listagem de abastecimentos (KMS.xls ou .txt) e as planilhas de rotas aqui ou selecione os arquivos</p><input type="file" id="arqs" multiple accept=".txt,.xls,.xlsx,.xlsm"></div><div id="res"></div>
 <h2>Últimas importações de KM</h2><div id="histKM">${hist}</div>`);
@@ -618,6 +618,7 @@ async function telaKMImportar() {
           // …e a tabela de ida e volta e os apelidos, que passam a valer para todos os meses.
           if (x.tipo === 'km_historico' && x.tabelas) tipo += ` · ida e volta de ${await D.gravarTabelasKM(x.tabelas)} motoristas`;
         }
+        else if (x.tipo === 'escala_1x1') throw new Error('Esta é a escala de motoristas e ajudantes: não tem km e vai no Transportes 1x1. No KM de Barreiras e Juazeiro, o planejado vem do Resumo de Planejamento de cada um.');
         else throw new Error('Formato não reconhecido como arquivo de KM.');
         await D.registrarImportacao({ arquivo: f.name, tipo, linhas: n, periodo: document.getElementById('mesImport').value, acompanhamento: 'km' });
         rows += `<tr><td class="t">${V.E(f.name)}</td><td>${V.E(tipo)}</td><td>${n}</td><td class="st ok">Importado</td></tr>`;
