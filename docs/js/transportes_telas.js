@@ -1,11 +1,11 @@
 // Telas do Transportes 1x1: RESUMO (como a aba da planilha) e uma aba por unidade (indicador, por dia, por motorista e
 // a lista de cargas, que o leitor vê só para consulta e o admin confere e edita). ⚙ Particularidades: lista para os
 // supervisores, com o possível editável. As funções pagina* são puras (dados → HTML) e servem à prévia local.
-import { E, fi, fd, fp, fdata, nomeMes, seletorMes, mesesAdmin, avisoPublicacao } from './views.js?v=20261201-1';
-import { UNIDADES_TX, DAS_TX, META_CUB_TX, FAIXA_ABONO_TX, lerArquivoTX, textoForaTX, resumoTX } from './transportes.js?v=20261201-1';
-import * as T from './dados_transportes.js?v=20261201-1';
-import { baixarTransportes } from './exportar_transportes.js?v=20261201-1';
-import * as D from './dados.js?v=20261201-1';
+import { E, fi, fd, fp, fdata, nomeMes, seletorMes, mesesAdmin, avisoPublicacao, confirmarNaTela } from './views.js?v=20261201-2';
+import { UNIDADES_TX, DAS_TX, META_CUB_TX, FAIXA_ABONO_TX, lerArquivoTX, textoForaTX, resumoTX } from './transportes.js?v=20261201-2';
+import * as T from './dados_transportes.js?v=20261201-2';
+import { baixarTransportes } from './exportar_transportes.js?v=20261201-2';
+import * as D from './dados.js?v=20261201-2';
 
 const ABA_PADRAO = 'resumo';
 const f2 = (x) => fd(x, 2);
@@ -222,7 +222,7 @@ export function ligarMesclaTX(raiz, { u, mes, cargas, salvar, depois, erro }) {
       if (new Set(sel.map((c) => c.data)).size > 1) { msg.innerHTML = '<span class="st no">Só dá para mesclar cargas do mesmo dia.</span>'; return; }
       const base = sel.find((c) => c.mesclaManual) || sel[0], outras = sel.filter((c) => c !== base);
       const lista = [...new Set([...(base.mesclaManual || []), ...outras.flatMap((c) => [c.chave, ...(c.mesclaManual || [])])])];
-      if (!confirm(`Mesclar ${sel.length} cargas de ${fdata(base.data)}?\n\n${sel.map((c) => `• ${c.rota} (${c.placa}) · cubagem ${fcub(c.cub)} · ${c.aj ?? '–'} ajudante(s)`).join('\n')}\n\nFica "${sel.map((c) => c.rota).join(' | ')}". Vale também no KM.`)) return;
+      if (!await confirmarNaTela(b, `Mesclar ${sel.length} cargas de ${fdata(base.data)}?\n\n${sel.map((c) => `• ${c.rota} (${c.placa}) · cubagem ${fcub(c.cub)} · ${c.aj ?? '–'} ajudante(s)`).join('\n')}\n\nFica "${sel.map((c) => c.rota).join(' | ')}". Vale também no KM.`)) return;
       b.disabled = true; msg.textContent = 'salvando…';
       try {
         for (const c of outras) if (c.mesclaManual?.length) await salvar(u, mes, c.chave, { mesclar: null });
@@ -233,7 +233,7 @@ export function ligarMesclaTX(raiz, { u, mes, cargas, salvar, depois, erro }) {
   }
   raiz.querySelectorAll('button.tx-desfazer').forEach((x) => {
     x.onclick = async () => {
-      if (!confirm('Desfazer a mescla desta carga? As linhas voltam a ser cargas separadas (no KM também), e o km e os ajudantes escolhidos na mescla voltam aos da montagem.')) return;
+      if (!await confirmarNaTela(x, 'Desfazer a mescla desta carga? As linhas voltam a ser cargas separadas (no KM também), e o km e os ajudantes escolhidos na mescla voltam aos da montagem.')) return;
       try { await salvar(x.dataset.u, mes, x.dataset.k, { mesclar: null, km: null, aj: null }); await depois(); } catch (e) { x.insertAdjacentHTML('afterend', erro(e)); }
     };
   });

@@ -261,3 +261,4 @@ a.fech-selo:hover{outline:1px solid var(--good)}
 .fech-grade th,.fech-grade td{text-align:center}.fech-grade td.t,.fech-grade th.t{text-align:left}
 .fech-faixa{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.fech-faixa .btn{padding:3px 12px}
 .travado{opacity:.55;cursor:not-allowed}
+.confirma-tela{margin:8px 0}.confirma-tela .confirma-txt{white-space:normal}.confirma-tela p{margin:8px 0 0}

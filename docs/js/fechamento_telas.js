@@ -4,9 +4,9 @@
 //   #/fechamentos (leitores e admin): grade mês × acompanhamento com o selo FECHADO; cada selo abre o mês publicado.
 //   Trava nas telas: com o mês fechado, as telas do admin daquele acompanhamento e mês mostram a faixa "FECHADO" e
 //   ficam só para leitura (as gravações também recusam: dados_fechamento.garantirAberto).
-import { E, nomeMes, seletorMes, mesesAdmin } from './views.js?v=20261201-1';
-import { FECHAMENTO, fechamentoPorId, acompDaRota, ultimosMeses, mesDoFechamento } from './fechamento.js?v=20261201-1';
-import { lerFechamentos, marcarFechado, reabrirMes, esquecerFechamentos } from './dados_fechamento.js?v=20261201-1';
+import { E, nomeMes, seletorMes, mesesAdmin, confirmarNaTela } from './views.js?v=20261201-2';
+import { FECHAMENTO, fechamentoPorId, acompDaRota, ultimosMeses, mesDoFechamento } from './fechamento.js?v=20261201-2';
+import { lerFechamentos, marcarFechado, reabrirMes, esquecerFechamentos } from './dados_fechamento.js?v=20261201-2';
 
 const dataBR = (ms) => (ms ? new Date(ms).toLocaleDateString('pt-BR') : '');
 const hojeIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -61,7 +61,7 @@ export async function aplicarTravaFechamento(raiz, { hash, admin, rotear, todos 
     const d = faixa(`🔒 <b>${E(nomeMes(mes))} FECHADO</b> em ${dataBR(f.em)}${f.por ? ` por ${E(f.por)}` : ''}. A importação, a edição e a publicação deste mês estão travadas. <button class="btn sec" type="button" id="reabrirFech">Reabrir</button>`);
     for (const el of raiz.querySelectorAll('input, select, textarea, button')) if (!el.matches(LIBERADOS)) { el.disabled = true; el.classList.add('travado'); }
     d.querySelector('#reabrirFech').onclick = async () => {
-      if (!confirm(`Reabrir ${a.nome} de ${nomeMes(mes)}? A importação, a edição e a publicação voltam a valer. Os leitores continuam vendo o que foi publicado até você publicar de novo.`)) return;
+      if (!await confirmarNaTela(d, `Reabrir ${a.nome} de ${nomeMes(mes)}? A importação, a edição e a publicação voltam a valer. Os leitores continuam vendo o que foi publicado até você publicar de novo.`)) return;
       await reabrirMes(a.id, mes); rotear();
     };
     return;
@@ -74,21 +74,21 @@ export async function aplicarTravaFechamento(raiz, { hash, admin, rotear, todos 
 // ---------------------------------------------------------------- telas com Firestore
 // Publicação de cada acompanhamento (carregada só na hora de fechar).
 const PUBLICAR = {
-  montagem: async (m) => (await import('./dados.js?v=20261201-1')).publicar(m),
-  km: async (m) => (await import('./dados.js?v=20261201-1')).publicarKM(m),
-  transportes: async (m) => (await import('./dados_transportes.js?v=20261201-1')).publicarTX(m),
-  fillrate: async (m) => (await import('./dados_fillrate.js?v=20261201-1')).publicarFR(m),
-  perdas: async (m) => (await import('./dados_perdas.js?v=20261201-1')).publicarPerdas(m),
-  retorno: async (m) => (await import('./dados_retorno.js?v=20261201-1')).publicarRetorno(m),
-  pes: async (m) => (await import('./dados.js?v=20261201-1')).publicarPES(m),
-  kpi: async (m) => (await import('./dados_kpi.js?v=20261201-1')).publicarKPI(m),
-  gestao: async (m) => (await import('./dados_gestao.js?v=20261201-1')).publicarGV(m.slice(0, 4)),
+  montagem: async (m) => (await import('./dados.js?v=20261201-2')).publicar(m),
+  km: async (m) => (await import('./dados.js?v=20261201-2')).publicarKM(m),
+  transportes: async (m) => (await import('./dados_transportes.js?v=20261201-2')).publicarTX(m),
+  fillrate: async (m) => (await import('./dados_fillrate.js?v=20261201-2')).publicarFR(m),
+  perdas: async (m) => (await import('./dados_perdas.js?v=20261201-2')).publicarPerdas(m),
+  retorno: async (m) => (await import('./dados_retorno.js?v=20261201-2')).publicarRetorno(m),
+  pes: async (m) => (await import('./dados.js?v=20261201-2')).publicarPES(m),
+  kpi: async (m) => (await import('./dados_kpi.js?v=20261201-2')).publicarKPI(m),
+  gestao: async (m) => (await import('./dados_gestao.js?v=20261201-2')).publicarGV(m.slice(0, 4)),
 };
 
 // Conferência rápida do KM e do 1x1 (o resto: abrir o acompanhamento). Devolve textos curtos ou [].
 async function conferir(id, mes) {
   if (id === 'km') {
-    const r = await (await import('./dados.js?v=20261201-1')).calcularKMAoVivo(mes), out = [];
+    const r = await (await import('./dados.js?v=20261201-2')).calcularKMAoVivo(mes), out = [];
     for (const u of Object.values(r.unidades)) {
       const v = u.revisao || {}, it = [];
       if (v.kmADefinir) it.push(`${v.kmADefinir} mescla(s) com km a definir`);
@@ -102,7 +102,7 @@ async function conferir(id, mes) {
     return out;
   }
   if (id === 'transportes') {
-    const r = await (await import('./dados_transportes.js?v=20261201-1')).calcularTXAoVivo(mes), out = [];
+    const r = await (await import('./dados_transportes.js?v=20261201-2')).calcularTXAoVivo(mes), out = [];
     for (const d of Object.values(r.unidades)) {
       const t = d.totais || {}, it = [];
       if (t.pendentes) it.push(`${t.pendentes} sem ajudantes/cubagem`);
@@ -117,7 +117,7 @@ async function conferir(id, mes) {
 
 async function telaFechamentoAdmin(ctx, mes) {
   ctx.html('<p class="small">Montando o fechamento…</p>');
-  const [fechados, ag] = await Promise.all([lerFechamentos(), import('./dados_agenda.js?v=20261201-1').then((m) => m.lerAgenda()).catch(() => null)]);
+  const [fechados, ag] = await Promise.all([lerFechamentos(), import('./dados_agenda.js?v=20261201-2').then((m) => m.lerAgenda()).catch(() => null)]);
   const doAg = Object.fromEntries((ag && ag.mesFech === mes ? ag.fechamento : []).map((x) => [x.rotina.id, x]));
   const confs = await Promise.all(FECHAMENTO.map((a) => (fechados[a.id]?.[mes] ? Promise.resolve(null) : conferir(a.id, mes).catch((e) => ({ erro: e.message })))));
   const linhas = FECHAMENTO.map((a, i) => {
@@ -131,14 +131,14 @@ async function telaFechamentoAdmin(ctx, mes) {
   const msg = (id, h) => { const el = document.querySelector(`.fech-msg[data-id="${id}"]`); if (el) el.innerHTML = h; };
   for (const b of document.querySelectorAll('.fech-fechar')) b.onclick = async () => {
     const a = fechamentoPorId[b.dataset.id];
-    if (!confirm(`Fechar ${a.nome} de ${nomeMes(mes)}?\n\nPublica a versão final${a.anual ? ` (o ano ${mes.slice(0, 4)} inteiro)` : ''} e trava o mês: importar, editar e publicar ${nomeMes(mes)} só depois de reabrir.`)) return;
+    if (!await confirmarNaTela(b, `Fechar ${a.nome} de ${nomeMes(mes)}?\n\nPublica a versão final${a.anual ? ` (o ano ${mes.slice(0, 4)} inteiro)` : ''} e trava o mês: importar, editar e publicar ${nomeMes(mes)} só depois de reabrir.`)) return;
     b.disabled = true; msg(a.id, 'publicando…');
     try { await PUBLICAR[a.id](mes); await marcarFechado(a.id, mes); await telaFechamentoAdmin(ctx, mes); }
     catch (e) { msg(a.id, `<span class="st no">${E(e.message)}</span>`); b.disabled = false; }
   };
   for (const b of document.querySelectorAll('.fech-reabrir')) b.onclick = async () => {
     const a = fechamentoPorId[b.dataset.id];
-    if (!confirm(`Reabrir ${a.nome} de ${nomeMes(mes)}? A importação, a edição e a publicação voltam a valer. Os leitores continuam vendo o que foi publicado até você publicar de novo.`)) return;
+    if (!await confirmarNaTela(b, `Reabrir ${a.nome} de ${nomeMes(mes)}? A importação, a edição e a publicação voltam a valer. Os leitores continuam vendo o que foi publicado até você publicar de novo.`)) return;
     try { await reabrirMes(a.id, mes); await telaFechamentoAdmin(ctx, mes); } catch (e) { msg(a.id, `<span class="st no">${E(e.message)}</span>`); }
   };
 }

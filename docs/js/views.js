@@ -1,7 +1,7 @@
 // Renderização. Funções puras: dados -> HTML. Visual inspirado nas planilhas dos acompanhamentos.
-import { UNIDADES } from './dados.js?v=20261201-1';
-import { faixaDe, DIAS_CRITICO } from './cargas.js?v=20261201-1';
-import { buscaIdaVoltaKM, descreverAjusteKM, idaDaRota, idaNaRotaKM, nomeMotoristaKM, rotaNaSecao, semAtribuicaoKM, SECOES_PADRAO_KM } from './km.js?v=20261201-1';
+import { UNIDADES } from './dados.js?v=20261201-2';
+import { faixaDe, DIAS_CRITICO } from './cargas.js?v=20261201-2';
+import { buscaIdaVoltaKM, descreverAjusteKM, idaDaRota, idaNaRotaKM, nomeMotoristaKM, rotaNaSecao, semAtribuicaoKM, SECOES_PADRAO_KM } from './km.js?v=20261201-2';
 
 export const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -579,3 +579,17 @@ export function paginaCargasRevenda(r, { data, topo, admin }) {
 }
 
 const faixaClasse = (dias) => faixaDe(dias).classe;
+
+// Confirmação dentro da página (o confirm() do navegador não aparece em alguns painéis e responde "não" sozinho).
+// Mostra o texto com Confirmar/Cancelar logo depois de 'ancora' e devolve uma Promise<boolean>.
+export function confirmarNaTela(ancora, texto, { sim = 'Confirmar', nao = 'Cancelar' } = {}) {
+  document.querySelectorAll('.confirma-tela').forEach((x) => x.remove());
+  return new Promise((ok) => {
+    const box = document.createElement('div');
+    box.className = 'aviso confirma-tela';
+    box.innerHTML = `<div class="confirma-txt">${E(texto).replace(/\n/g, '<br>')}</div><p><button class="btn" type="button" data-r="1">${E(sim)}</button> <button class="btn sec" type="button" data-r="0">${E(nao)}</button></p>`;
+    (ancora.closest('td') || ancora).after(box);
+    box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    box.querySelectorAll('button').forEach((b) => { b.onclick = () => { box.remove(); ok(b.dataset.r === '1'); }; });
+  });
+}
