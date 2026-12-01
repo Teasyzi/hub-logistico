@@ -13,9 +13,9 @@ const $r = document.getElementById('r');
 let ok_ = 0, falhas = 0;
 const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <code>${extra}</code>`}</li>`); };
 try {
-  const F = await import('../../docs/js/fechamento.js?v=20261201-2');
-  const FT = await import('../../docs/js/fechamento_telas.js?v=20261201-2');
-  const A = await import('../../docs/js/agenda.js?v=20261201-2');
+  const F = await import('../../docs/js/fechamento.js?v=20261201-3');
+  const FT = await import('../../docs/js/fechamento_telas.js?v=20261201-3');
+  const A = await import('../../docs/js/agenda.js?v=20261201-3');
 
   ok('9 acompanhamentos no fechamento', F.FECHAMENTO.length === 9);
   ok('todos ligados a uma rotina da Agenda', F.FECHAMENTO.every((a) => A.rotinaPorId[a.agenda]?.fech));

@@ -12,13 +12,13 @@ import { db, auth } from './firebase.js';
 import {
   collection, doc, getDoc, getDocs, query, where, writeBatch, setDoc, addDoc, serverTimestamp, orderBy, limit,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { calcular, motivos } from './calc.js?v=20261201-2';
-import { placarPES } from './pes.js?v=20261201-2';
-import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261201-2';
-import { lerVinculoTX } from './dados_rotas_ns.js?v=20261201-2';
-import { garantirAberto } from './dados_fechamento.js?v=20261201-2';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261201-2';
-import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261201-2';
+import { calcular, motivos } from './calc.js?v=20261201-3';
+import { placarPES } from './pes.js?v=20261201-3';
+import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261201-3';
+import { lerVinculoTX } from './dados_rotas_ns.js?v=20261201-3';
+import { garantirAberto } from './dados_fechamento.js?v=20261201-3';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261201-3';
+import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261201-3';
 
 export const UNIDADES = {
   CBAR: { nome: 'DL Barreiras', cor: 1 },
@@ -452,6 +452,17 @@ export async function publicarKM(mes) {
   if (!Object.values(resultado.unidades).some((u) => u.temDados)) throw new Error('Não há dados de KM importados para publicar neste mês.');
   for (const [c, placar] of Object.entries(agregado)) {
     await setDoc(doc(db, 'km_publicado', `${c}_${mes}`), { unidade: c, mes, placar: JSON.stringify(placar), publicadoEm: serverTimestamp() });
+  }
+  const ref = doc(db, 'meta', 'publicacoes_km'), meses = new Set((await getDoc(ref)).data()?.meses || []);
+  meses.add(mes);
+  await setDoc(ref, { meses: [...meses].sort().reverse(), atualizado: serverTimestamp() }, { merge: true });
+}
+
+// Mês fechado antes do Hub: publica o placar lido da planilha oficial (km_planilha.js) em vez do cálculo do Hub.
+export async function publicarKMPlanilha(mes, placares, arquivo) {
+  await garantirAberto('km', mes);
+  for (const [c, placar] of Object.entries(placares)) {
+    await setDoc(doc(db, 'km_publicado', `${c}_${mes}`), { unidade: c, mes, placar: JSON.stringify(placar), fonte: 'planilha', arquivo: arquivo || null, publicadoEm: serverTimestamp() });
   }
   const ref = doc(db, 'meta', 'publicacoes_km'), meses = new Set((await getDoc(ref)).data()?.meses || []);
   meses.add(mes);

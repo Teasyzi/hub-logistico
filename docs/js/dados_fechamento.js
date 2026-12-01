@@ -2,7 +2,7 @@
 // admin grava e os leitores leem.
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { FECHAMENTO, fechamentoPorId, mesesFechados } from './fechamento.js?v=20261201-2';
+import { FECHAMENTO, fechamentoPorId, mesesFechados } from './fechamento.js?v=20261201-3';
 
 const NOMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const nomeMes = (m) => `${NOMES[+m.slice(5, 7) - 1]}/${m.slice(0, 4)}`;
@@ -28,8 +28,9 @@ export async function garantirAberto(id, meses) {
   if (f.length) throw new Error(`${a.nome}: ${f.map(nomeMes).join(', ')} ${f.length > 1 ? 'estão fechados' : 'está fechado'}. Para importar, editar ou publicar, reabra o mês em ⚙ Fechamento.`);
 }
 
-export async function marcarFechado(id, mes) {
-  await setDoc(ref(fechamentoPorId[id]), { fechados: { [mes]: { em: Date.now(), por: auth.currentUser?.email || null } } }, { merge: true });
+// extra: {fonte: 'planilha', arquivo, difs} quando o mês foi fechado com a planilha oficial.
+export async function marcarFechado(id, mes, extra = {}) {
+  await setDoc(ref(fechamentoPorId[id]), { fechados: { [mes]: { em: Date.now(), por: auth.currentUser?.email || null, ...extra } } }, { merge: true });
   esquecerFechamentos();
 }
 export async function reabrirMes(id, mes) {
