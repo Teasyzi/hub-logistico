@@ -4,9 +4,9 @@
 //   #/fechamentos (leitores e admin): grade mês × acompanhamento com o selo FECHADO; cada selo abre o mês publicado.
 //   Trava nas telas: com o mês fechado, as telas do admin daquele acompanhamento e mês mostram a faixa "FECHADO" e
 //   ficam só para leitura (as gravações também recusam: dados_fechamento.garantirAberto).
-import { E, nomeMes, seletorMes, mesesAdmin, confirmarNaTela } from './views.js?v=20261201-3';
-import { FECHAMENTO, fechamentoPorId, acompDaRota, ultimosMeses, mesDoFechamento } from './fechamento.js?v=20261201-3';
-import { lerFechamentos, marcarFechado, reabrirMes, esquecerFechamentos } from './dados_fechamento.js?v=20261201-3';
+import { E, nomeMes, seletorMes, mesesAdmin, confirmarNaTela } from './views.js?v=20261201-4';
+import { FECHAMENTO, fechamentoPorId, acompDaRota, ultimosMeses, mesDoFechamento } from './fechamento.js?v=20261201-4';
+import { lerFechamentos, marcarFechado, reabrirMes, esquecerFechamentos } from './dados_fechamento.js?v=20261201-4';
 
 const dataBR = (ms) => (ms ? new Date(ms).toLocaleDateString('pt-BR') : '');
 const hojeIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -31,7 +31,7 @@ export function paginaFechamentoAdmin(mes, linhas, { seletor = '' } = {}) {
 <p class="sub">${feitos} de ${linhas.length} acompanhamento(s) fechados em ${E(nomeMes(mes))}. <a href="#/fechamentos">Ver a grade de fechamentos →</a></p>
 <p class="small"><b>Fechar</b> publica a versão final do mês (a mesma do ⚙ Publicar) e trava o mês: a importação, a edição e a publicação de ${E(nomeMes(mes))} ficam bloqueadas naquele acompanhamento até você <b>Reabrir</b>. Os leitores veem o selo FECHADO. Feche na ordem da lista: o KPI e a Gestão à vista usam os outros.</p>
 <div class="tw"><table class="fech-tab"><thead><tr><th class="t">Acompanhamento</th><th class="t">Prazo</th><th class="t">Antes de fechar (Agenda)</th><th class="t">Conferência</th><th class="t">Situação</th><th class="t"></th></tr></thead><tbody>${linhas.map(lin).join('')}</tbody></table></div>
-${blocoPlanilhaKM()}`;
+${blocoPlanilhaKM()}${blocoVarios(mes)}`;
 }
 
 // ---------------------------------------------------------------- meses fechados antes do Hub: KM com a planilha
@@ -61,7 +61,7 @@ async function ligarPlanilhaKM(ctx, mesTela, fechadosKM, recarregar) {
   inp.onchange = async () => {
     box.innerHTML = '<p class="small">Lendo as planilhas e calculando o Hub de cada mês…</p>';
     const [{ lerPlanilhaFechamentoKM, placarDaPlanilhaKM, difsPlanilhaHubKM }, { mesDoNomeKM }, D] = await Promise.all([
-      import('./km_planilha.js?v=20261201-3'), import('./importar.js?v=20261201-3'), import('./dados.js?v=20261201-3')]);
+      import('./km_planilha.js?v=20261201-4'), import('./importar.js?v=20261201-4'), import('./dados.js?v=20261201-4')]);
     const lidos = [];
     for (const f of [...inp.files]) {
       try {
@@ -134,21 +134,21 @@ export async function aplicarTravaFechamento(raiz, { hash, admin, rotear, todos 
 // ---------------------------------------------------------------- telas com Firestore
 // Publicação de cada acompanhamento (carregada só na hora de fechar).
 const PUBLICAR = {
-  montagem: async (m) => (await import('./dados.js?v=20261201-3')).publicar(m),
-  km: async (m) => (await import('./dados.js?v=20261201-3')).publicarKM(m),
-  transportes: async (m) => (await import('./dados_transportes.js?v=20261201-3')).publicarTX(m),
-  fillrate: async (m) => (await import('./dados_fillrate.js?v=20261201-3')).publicarFR(m),
-  perdas: async (m) => (await import('./dados_perdas.js?v=20261201-3')).publicarPerdas(m),
-  retorno: async (m) => (await import('./dados_retorno.js?v=20261201-3')).publicarRetorno(m),
-  pes: async (m) => (await import('./dados.js?v=20261201-3')).publicarPES(m),
-  kpi: async (m) => (await import('./dados_kpi.js?v=20261201-3')).publicarKPI(m),
-  gestao: async (m) => (await import('./dados_gestao.js?v=20261201-3')).publicarGV(m.slice(0, 4)),
+  montagem: async (m) => (await import('./dados.js?v=20261201-4')).publicar(m),
+  km: async (m) => (await import('./dados.js?v=20261201-4')).publicarKM(m),
+  transportes: async (m) => (await import('./dados_transportes.js?v=20261201-4')).publicarTX(m),
+  fillrate: async (m) => (await import('./dados_fillrate.js?v=20261201-4')).publicarFR(m),
+  perdas: async (m) => (await import('./dados_perdas.js?v=20261201-4')).publicarPerdas(m),
+  retorno: async (m) => (await import('./dados_retorno.js?v=20261201-4')).publicarRetorno(m),
+  pes: async (m) => (await import('./dados.js?v=20261201-4')).publicarPES(m),
+  kpi: async (m) => (await import('./dados_kpi.js?v=20261201-4')).publicarKPI(m),
+  gestao: async (m) => (await import('./dados_gestao.js?v=20261201-4')).publicarGV(m.slice(0, 4)),
 };
 
 // Conferência rápida do KM e do 1x1 (o resto: abrir o acompanhamento). Devolve textos curtos ou [].
 async function conferir(id, mes) {
   if (id === 'km') {
-    const r = await (await import('./dados.js?v=20261201-3')).calcularKMAoVivo(mes), out = [];
+    const r = await (await import('./dados.js?v=20261201-4')).calcularKMAoVivo(mes), out = [];
     for (const u of Object.values(r.unidades)) {
       const v = u.revisao || {}, it = [];
       if (v.kmADefinir) it.push(`${v.kmADefinir} mescla(s) com km a definir`);
@@ -162,7 +162,7 @@ async function conferir(id, mes) {
     return out;
   }
   if (id === 'transportes') {
-    const r = await (await import('./dados_transportes.js?v=20261201-3')).calcularTXAoVivo(mes), out = [];
+    const r = await (await import('./dados_transportes.js?v=20261201-4')).calcularTXAoVivo(mes), out = [];
     for (const d of Object.values(r.unidades)) {
       const t = d.totais || {}, it = [];
       if (t.pendentes) it.push(`${t.pendentes} sem ajudantes/cubagem`);
@@ -177,7 +177,7 @@ async function conferir(id, mes) {
 
 async function telaFechamentoAdmin(ctx, mes) {
   ctx.html('<p class="small">Montando o fechamento…</p>');
-  const [fechados, ag] = await Promise.all([lerFechamentos(), import('./dados_agenda.js?v=20261201-3').then((m) => m.lerAgenda()).catch(() => null)]);
+  const [fechados, ag] = await Promise.all([lerFechamentos(), import('./dados_agenda.js?v=20261201-4').then((m) => m.lerAgenda()).catch(() => null)]);
   const doAg = Object.fromEntries((ag && ag.mesFech === mes ? ag.fechamento : []).map((x) => [x.rotina.id, x]));
   const confs = await Promise.all(FECHAMENTO.map((a) => (fechados[a.id]?.[mes] ? Promise.resolve(null) : conferir(a.id, mes).catch((e) => ({ erro: e.message })))));
   const linhas = FECHAMENTO.map((a, i) => {
@@ -189,6 +189,7 @@ async function telaFechamentoAdmin(ctx, mes) {
   ctx.html(paginaFechamentoAdmin(mes, linhas, { seletor: seletorMes([...new Set([mes, ...meses])].sort().reverse(), mes) }));
   ctx.ligarTopo((m) => `#/fechamento/${m}`);
   ligarPlanilhaKM(ctx, mes, fechados.km || {}, () => telaFechamentoAdmin(ctx, mes));
+  ligarVarios(mes, fechados, () => telaFechamentoAdmin(ctx, mes));
   const msg = (id, h) => { const el = document.querySelector(`.fech-msg[data-id="${id}"]`); if (el) el.innerHTML = h; };
   for (const b of document.querySelectorAll('.fech-fechar')) b.onclick = async () => {
     const a = fechamentoPorId[b.dataset.id];
@@ -217,4 +218,34 @@ export async function rotearFechamento(p, ctx) {
   if (p[0] === 'fechamentos') return telaFechamentosLeitor(ctx);
   if (!ctx.adminNaTela()) return ctx.html('<p>Área restrita ao administrador.</p>');
   return telaFechamentoAdmin(ctx, ctx.mesP(p[1]) || mesDoFechamento(hojeIso()));
+}
+
+// ---------------------------------------------------------------- fechar vários meses de uma vez (o mesmo "Fechar", mês a mês)
+const blocoVarios = (mes) => `<section class="bloco" id="fechVarios"><div class="faixa">Fechar vários meses de uma vez</div><div class="corpo">
+<p class="small">O mesmo <b>Fechar</b> da tabela, para vários meses: publica a versão do Hub de cada mês marcado e trava o mês. Use nos acompanhamentos em que o Hub já bate com a planilha.</p>
+<p><label>Acompanhamento <select id="variosAc">${FECHAMENTO.filter((a) => !a.anual).map((a) => `<option value="${a.id}">${E(a.nome)}</option>`).join('')}</select></label></p>
+<div id="variosMeses" class="fech-meses"></div>
+<p><button class="btn" id="variosFechar" type="button" disabled>Fechar os meses marcados</button> <span id="variosMsg" class="small"></span></p></div></section>`;
+
+function ligarVarios(mes, fechados, recarregar) {
+  const sel = document.getElementById('variosAc'), box = document.getElementById('variosMeses'), b = document.getElementById('variosFechar'), msg = document.getElementById('variosMsg');
+  if (!sel) return;
+  const meses = ultimosMeses(mes, 12).reverse().filter((m) => m.startsWith(mes.slice(0, 4)) || m >= `${+mes.slice(0, 4) - 1}-12`);
+  const desenhar = () => {
+    const f = fechados[sel.value] || {};
+    box.innerHTML = meses.map((m) => f[m] ? `<label class="chk"><input type="checkbox" disabled checked> ${E(nomeMes(m))} <span class="fech-selo">fechado</span></label>`
+      : `<label class="chk"><input type="checkbox" class="var-mes" value="${m}"> ${E(nomeMes(m))}</label>`).join(' ');
+    const at = () => { const n = box.querySelectorAll('.var-mes:checked').length; b.disabled = !n; b.textContent = n ? `Fechar ${n} mês(es)` : 'Fechar os meses marcados'; };
+    box.querySelectorAll('.var-mes').forEach((i) => { i.onchange = at; }); at();
+  };
+  sel.onchange = desenhar; desenhar();
+  b.onclick = async () => {
+    const a = fechamentoPorId[sel.value], ms = [...box.querySelectorAll('.var-mes:checked')].map((i) => i.value);
+    if (!await confirmarNaTela(b, `Fechar ${a.nome} de ${ms.map(nomeMes).join(', ')}?\n\nPublica a versão do Hub de cada mês e trava esses meses (importar, editar e publicar só depois de reabrir).`)) return;
+    b.disabled = true;
+    try {
+      for (const [k, m] of ms.entries()) { msg.textContent = `fechando ${nomeMes(m)} (${k + 1} de ${ms.length})…`; await PUBLICAR[a.id](m); await marcarFechado(a.id, m); }
+      await recarregar();
+    } catch (e) { msg.innerHTML = `<span class="st no">${E(e.message)}</span>`; b.disabled = false; }
+  };
 }

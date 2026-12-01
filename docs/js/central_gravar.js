@@ -1,20 +1,20 @@
 // Central de Importação — gravação (Fase 2). Cada destino é gravado com as MESMAS funções e na mesma ordem que a aba
 // Importar do acompanhamento usa, e entra no log de importação com o acompanhamento dele (a Agenda e os históricos de
 // cada aba continuam iguais), mais o lote da Central e origem 'central'.
-import * as D from './dados.js?v=20261201-3';
-import * as T from './dados_transportes.js?v=20261201-3';
-import * as F from './dados_fillrate.js?v=20261201-3';
-import * as P from './dados_perdas.js?v=20261201-3';
-import * as R from './dados_retorno.js?v=20261201-3';
-import * as K from './dados_kpi.js?v=20261201-3';
-import * as G from './dados_gestao.js?v=20261201-3';
-import * as RP from './dados_reprog.js?v=20261201-3';
-import { REVENDAS_RP, revendaPeloCadastroRP } from './reprog.js?v=20261201-3';
-import { montarFoto } from './cargas.js?v=20261201-3';
-import { importarMontadoresArquivos } from './montadores.js?v=20261201-3';
-import { hojeKM } from './km.js?v=20261201-3';
-import { nomeMes } from './views.js?v=20261201-3';
-import { UNIDADES } from './central.js?v=20261201-3';
+import * as D from './dados.js?v=20261201-4';
+import * as T from './dados_transportes.js?v=20261201-4';
+import * as F from './dados_fillrate.js?v=20261201-4';
+import * as P from './dados_perdas.js?v=20261201-4';
+import * as R from './dados_retorno.js?v=20261201-4';
+import * as K from './dados_kpi.js?v=20261201-4';
+import * as G from './dados_gestao.js?v=20261201-4';
+import * as RP from './dados_reprog.js?v=20261201-4';
+import { REVENDAS_RP, revendaPeloCadastroRP } from './reprog.js?v=20261201-4';
+import { montarFoto } from './cargas.js?v=20261201-4';
+import { importarMontadoresArquivos } from './montadores.js?v=20261201-4';
+import { hojeKM } from './km.js?v=20261201-4';
+import { nomeMes } from './views.js?v=20261201-4';
+import { UNIDADES } from './central.js?v=20261201-4';
 
 const fd = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const fdA = (iso) => `${fd(iso)}/${iso.slice(0, 4)}`;
