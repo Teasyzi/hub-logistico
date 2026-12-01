@@ -2,7 +2,7 @@
 // admin grava e os leitores leem.
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { FECHAMENTO, fechamentoPorId, mesesFechados } from './fechamento.js?v=20261201-4';
+import { FECHAMENTO, fechamentoPorId, mesesFechados } from './fechamento.js?v=20261201-5';
 
 const NOMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const nomeMes = (m) => `${NOMES[+m.slice(5, 7) - 1]}/${m.slice(0, 4)}`;

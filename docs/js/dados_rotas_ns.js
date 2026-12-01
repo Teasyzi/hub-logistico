@@ -2,8 +2,8 @@
 // Não cria coleção nova: lê km_dados (rotas + ajustes) e transp_dados + transp_ajuste.
 import { db } from './firebase.js';
 import { collection, doc, getDoc, getDocs, query, where } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { aplicarAjustesKM } from './km.js?v=20261201-4';
-import { DAS_NS, vinculoDoKM, vinculoDoTX } from './rotas_ns.js?v=20261201-4';
+import { aplicarAjustesKM } from './km.js?v=20261201-5';
+import { DAS_NS, vinculoDoKM, vinculoDoTX } from './rotas_ns.js?v=20261201-5';
 
 // O que o KM manda para o 1x1: Map(elo → {motorista, excluida, km}). Sem acesso ou sem dados: Map vazio.
 export async function lerVinculoKM(mes) {
