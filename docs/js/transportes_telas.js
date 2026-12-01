@@ -67,7 +67,9 @@ ${d.motoristas.map((m) => `<tr><td class="t">${E(m.nome)}</td><td>${fi(m.cargas)
 
 const classeCarga = (c) => (c.fora ? 'tx-fora' : c.pendente ? 'tx-pend' : c.abono === 'particularidade' ? 'tx-part' : c.abono === 'automatico' ? 'tx-auto' : '');
 const tokensSit = (c) => [c.conta ? 'conta' : '', c.abono === 'automatico' ? 'auto' : '', c.abono === 'particularidade' ? 'part' : '', c.excesso ? 'excesso' : '',
-  c.pendente ? 'pend' : '', c.fora ? 'fora' : '', c.semCadastro ? 'semcad' : '', c.ajManual || c.cubManual || c.possManual ? 'editada' : ''].filter(Boolean).join(' ');
+  c.pendente ? 'pend' : '', c.fora ? 'fora' : '', c.semCadastro ? 'semcad' : '', c.ajManual || c.cubManual || c.possManual ? 'editada' : '',
+  c.partes || c.fora === 'mesclada' || c.fora === 'juntada' ? 'mescla' : '', !c.fora && (c.ajConflito || c.kmADefinir) ? 'decidir' : '', c.motoristaKM || c.fora === 'excluida_km' ? 'dokm' : ''].filter(Boolean).join(' ');
+const kmsTxt = (c) => (c.kmsKM ? c.kmsKM.map((k) => (k == null ? '?' : fd(k, 1))).join(' · ') : '');
 function situacao(c) {
   const t = [];
   if (c.fora) t.push(`<span class="tag">${E(textoForaTX(c.fora))}${c.fora === 'repetida' && c.repeteLinha ? ` (linha ${c.repeteLinha})` : ''}${c.fora === 'juntada' && c.juntadaEm ? ` à linha ${c.juntadaEm}` : ''}</span>`);
@@ -76,7 +78,13 @@ function situacao(c) {
   if (c.abono === 'particularidade') t.push('<span class="tag">particularidade</span>');
   if (c.excesso && c.abono !== 'particularidade') t.push('<span class="tag">acima do possível</span>');
   if (c.fretesNoDia && !c.fora) t.push(`<span class="tag" title="Se for a mesma viagem: digite a cubagem somada numa linha e exclua as outras.">freteiro · ${c.fretesNoDia} linhas no dia</span>`);
-  if (c.partes) t.push(`<span class="tag" title="${E(c.partes.map((p) => `linha ${p.linha}: ${p.rota} (${fcub(p.cub)})`).join(' + '))}">${c.partes.length} linhas juntadas</span>`);
+  if (c.fora === 'mesclada' && c.mescladaEm) t.push('<span class="small">cubagem somada na linha da rota mesclada</span>');
+  if (c.partes) t.push(`<span class="tag" title="${E(c.partes.map((p) => `linha ${p.linha}: ${p.rota} (${fcub(p.cub)})`).join(' + '))}">${c.partes.length} linhas ${c.mesclaManual ? 'mescladas' : 'juntadas'}</span>`);
+  if (c.mesclaManual && !c.fora) t.push(`<button class="btn sec tx-desfazer" type="button" data-u="${E(c.unidade)}" data-k="${E(c.chave)}" title="Separa de novo as linhas que você mesclou nesta carga.">desfazer mescla</button>`);
+  if (c.ajConflito && !c.fora) t.push(`<span class="st no" title="Uma rota tinha ${c.ajConflito.join(' e a outra ')} ajudante(s). Ajudantes não somam: vale ${c.aj} até você digitar 1 ou 2 no campo Ajudantes.">ajudantes ${c.ajConflito.join(' e ')}: escolha</span>`);
+  if (c.kmsKM && !c.fora) t.push(`<span class="small" title="Km de cada rota no KM planejado.">km no KM: ${kmsTxt(c)}</span>`);
+  if (c.difKm != null && c.difKm > 5 && !c.fora) t.push(`<label class="small" title="As rotas têm ${fd(c.difKm, 1)} km de diferença: digite o km da rota mesclada (vazio = o maior). Vale também no KM.">km da rota <input type="text" inputmode="decimal" class="km-tx${c.kmMescla != null ? ' alt' : ''}" data-campo="km" data-orig="" value="${c.kmMescla == null ? '' : numTela(c.kmMescla)}" placeholder="${fd(Math.max(...c.kmsKM.filter((k) => k != null)), 1)}"></label>${c.kmADefinir ? ' <span class="st no">km a definir</span>' : ''}`);
+  if (c.motoristaKM) t.push(`<span class="tag" title="Na montagem: ${E(c.motoristaArquivo)}. A troca foi feita no KM e vale aqui.">motorista trocado no KM</span>`);
   if (c.semCadastro) t.push(`<span class="tag" title="Na fonte: ${E(c.motoristaArquivo)}">sem nome completo</span>`);
   return t.join(' ');
 }
@@ -94,7 +102,8 @@ function filtros(u, d, admin) {
   const dias = [...new Set(d.cargas.map((c) => c.data))];
   const mots = [...new Set(d.cargas.map((c) => c.motorista).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const sit = [['', 'Todas as situações'], ['conta', 'Contam no indicador'], ['excesso', 'Acima do possível'], ['auto', 'Abono automático'], ['part', 'Particularidade (abonada)'],
-    ['pend', 'Falta lançar (sem ajudantes/cubagem)'], ['fora', 'Fora da conta (riscadas)'], ['editada', 'Editadas à mão'], ['semcad', 'Motorista sem nome completo']];
+    ['pend', 'Falta lançar (sem ajudantes/cubagem)'], ['fora', 'Fora da conta (riscadas)'], ['editada', 'Editadas à mão'], ['semcad', 'Motorista sem nome completo'],
+    ...(ehDA(u) ? [['mescla', 'Mescladas / juntadas'], ['decidir', 'Mescla a decidir (ajudantes 1 e 2 ou km)'], ['dokm', 'Trocadas ou excluídas no KM']] : [])];
   return `<div class="filtros-tx" data-u="${u}">
 <label>Dia <select data-f="dia"><option value="">Todos</option>${dias.map((x) => `<option value="${x}">${fdata(x)}</option>`).join('')}</select></label>
 <label>Motorista <select data-f="mot"><option value="">Todos</option>${mots.map((m) => `<option value="${E(norm(m))}">${E(m)}</option>`).join('')}</select></label>
@@ -106,19 +115,23 @@ ${admin ? `<label>Situação <select data-f="sit">${sit.map(([v, t]) => `<option
 function quadroCargas(u, d, admin) {
   const lista = admin ? d.cargas : d.cargas.filter((c) => c.conta);
   if (!lista.length) return '';
+  const mesclaDA = admin && ehDA(u);
   const linA = (c) => `<tr class="${classeCarga(c)}" data-u="${u}" data-k="${E(c.chave)}" data-dia="${c.data}" data-mot="${E(norm(c.motorista))}" data-sit="${tokensSit(c)}" data-txt="${E(norm([c.rota, c.placa, c.transporte].join(' ')))}">
 <td class="t">${fdata(c.data)}</td>${ident(u, c)}<td class="t">${E(c.motorista)}</td>
 <td class="ed">${campoNum('cub', c.cub, c.cubOrigem, c.cubManual, 'fonte')}</td>
 <td class="ed">${campoNum('aj', c.aj, c.ajOrigem, c.ajManual, 'fonte')}</td>
 <td class="ed">${campoNum('poss', c.poss, c.possAuto, c.possManual, 'calculado')}</td>
 <td class="t">${situacao(c)}</td><td class="ed"><input type="text" class="obs" data-campo="obs" value="${E(c.obs)}"></td>
-<td class="ed">${c.foraFonte === 'repetida' ? `<label class="chk"><input type="checkbox" data-campo="incluir" ${c.fora ? '' : 'checked'}> contar</label>` : `<label class="chk"><input type="checkbox" data-campo="excluir" ${c.fora === 'excluida' ? 'checked' : ''}> excluir</label>`}</td><td class="st-salvo"></td></tr>`;
+<td class="ed">${c.foraFonte === 'repetida' ? `<label class="chk"><input type="checkbox" data-campo="incluir" ${c.fora ? '' : 'checked'}> contar</label>`
+    : c.foraFonte === 'excluida_km' && c.fora === 'excluida_km' ? '<label class="chk" title="Excluída no KM: sai dos dois. Para voltar, desmarque lá."><input type="checkbox" checked disabled> excluída no KM</label>'
+    : `<label class="chk"><input type="checkbox" data-campo="excluir" ${c.fora === 'excluida' ? 'checked' : ''}> excluir</label>`}</td>${mesclaDA ? `<td class="ed">${c.fora ? '' : `<input type="checkbox" class="sel-mescla" aria-label="Selecionar para mesclar" data-dia="${c.data}">`}</td>` : ''}<td class="st-salvo"></td></tr>`;
   const linL = (c) => `<tr data-dia="${c.data}" data-mot="${E(norm(c.motorista))}" data-txt="${E(norm([c.rota, c.placa, c.transporte].join(' ')))}">
 <td class="t">${fdata(c.data)}</td>${ident(u, c)}<td class="t">${E(c.motorista)}</td><td>${fcub(c.cub)}</td><td>${fi(c.aj)}</td><td>${f2(c.poss)}</td><td class="${c.dif > 1e-9 ? 'c-no' : ''}">${fd(c.dif, 2)}</td></tr>`;
   const cab = `<th class="t">Dia</th><th class="t">${ehDA(u) ? 'Rota' : 'Transporte'}</th><th class="t">Placa</th><th class="t">Motorista</th><th>Cubagem</th><th>Ajudantes</th><th>Possível +5%</th>${admin ? '' : '<th>Dif.</th>'}`;
   return `<section class="bloco"><div class="faixa">${admin ? 'Cargas · conferência do admin' : 'Cargas do mês'}</div><div class="corpo">
 ${filtros(u, d, admin)}${admin ? legendaCargas() : ''}
-<div class="tw scroll"><table class="tx-cargas${admin ? ' adm' : ''}"><thead><tr>${cab}${admin ? '<th class="t">Situação</th><th class="t">Observação</th><th class="t">Conta</th><th></th>' : ''}</tr></thead>
+${mesclaDA ? `<p class="tx-mescla"><button class="btn sec" id="mesclarTX" type="button" disabled>Mesclar selecionadas</button> <span id="msgMescla" class="small">Marque duas ou mais cargas do mesmo dia na coluna Mesclar. Fica "rota A | rota B", a cubagem soma, os ajudantes não somam (1 e 2: você escolhe) e, no KM, vale o maior km (mais de 5 km de diferença: você digita).</span></p>` : ''}
+<div class="tw scroll"><table class="tx-cargas${admin ? ' adm' : ''}"><thead><tr>${cab}${admin ? `<th class="t">Situação</th><th class="t">Observação</th><th class="t">Conta</th>${mesclaDA ? '<th class="t">Mesclar</th>' : ''}<th></th>` : ''}</tr></thead>
 <tbody>${lista.map(admin ? linA : linL).join('')}</tbody></table></div>
 <p class="small">${admin ? 'Cubagem, ajudantes e possível mostram o valor que vale. Para corrigir, digite por cima: a célula fica destacada e mostra o valor original embaixo. Apague (ou volte ao original) para desfazer. Cada mudança é salva na hora e recalcula a tela.'
     : 'Cargas que contam no indicador. Possível +5% = 1,05 até a meta de cubagem e 2,10 acima; Dif. = ajudantes − possível (vermelho: acima do possível).'}</p></div></section>`;
@@ -133,7 +146,9 @@ function avisos(u, d, mes) {
   if (d.semCadastro?.length) it.push(`<b>${fi(d.semCadastro.length)} motorista(s) sem nome completo</b> (${d.semCadastro.slice(0, 6).map((m) => E(m.nome)).join(', ')}${d.semCadastro.length > 6 ? '…' : ''}): <a href="#/transportes/importar/${mes}">completar em ⚙ Importar</a>.`);
   if (t.excesso) it.push(`${fi(t.excesso)} carga(s) com ajudantes acima do possível: estão em <a href="#/transportes/particularidades/${mes}">⚙ Particularidades</a>.`);
   if (t.automatico) it.push(`${fi(t.automatico)} carga(s) com abono automático (cubagem de ${fi(d.metaCub - FAIXA_ABONO_TX)} a ${fi(d.metaCub)} e 2 ajudantes ou mais: possível 2,10).`);
-  if (t.fora) it.push(`${fi(t.fora)} linha(s) fora da conta (repetida, juntada, carreta, equipamento ou excluída), riscadas na lista.`);
+  if (t.ajConflito || t.kmADefinir) it.push(`<b>Mescla a decidir</b>: ${[t.ajConflito ? `${fi(t.ajConflito)} com 1 e 2 ajudantes (vale 2 até você escolher)` : '', t.kmADefinir ? `${fi(t.kmADefinir)} com mais de 5 km de diferença entre as rotas (digite o km)` : ''].filter(Boolean).join(' · ')}. Filtro "Mescla a decidir".`);
+  if (t.trocasKM || t.excluidasKM) it.push(`Do KM: ${[t.trocasKM ? `${fi(t.trocasKM)} carga(s) com o motorista trocado` : '', t.excluidasKM ? `${fi(t.excluidasKM)} excluída(s)` : ''].filter(Boolean).join(' · ')}. Filtro "Trocadas ou excluídas no KM".`);
+  if (t.fora) it.push(`${fi(t.fora)} linha(s) fora da conta (repetida, juntada, mesclada, carreta, equipamento ou excluída), riscadas na lista.`);
   if (t.cargas && t.metaRegra != null && Math.abs(t.meta - t.metaRegra) > 1e-9) it.push(`Sem os abonos, a meta seria ${f2(t.metaRegra)} e a dif. ${fp(t.difRegra)}.`);
   return it.map((x) => `<div class="aviso">${x}</div>`).join('');
 }
@@ -190,6 +205,37 @@ export function ligarEdicaoTX(raiz, { mes, salvar, depois, erro }) {
         await depois();
       } catch (e) { if (st) st.innerHTML = erro(e); }
     });
+  });
+}
+// Mescla manual (Norte/Sul): a primeira carga selecionada (na ordem da lista) vira a base e guarda as outras em
+// "mesclar". Se alguma selecionada já era base de outra mescla, as cargas dela passam para a nova base (sem mescla
+// dentro de mescla). "desfazer mescla" apaga a lista da base.
+export function ligarMesclaTX(raiz, { u, mes, cargas, salvar, depois, erro }) {
+  const b = raiz.querySelector('#mesclarTX'), msg = raiz.querySelector('#msgMescla');
+  const marcadas = () => [...raiz.querySelectorAll('input.sel-mescla:checked')].map((i) => i.closest('tr')).filter((tr) => !tr.hidden);
+  const porChave = new Map(cargas.map((c) => [c.chave, c]));
+  if (b) {
+    const atualizar = () => { const n = marcadas().length; b.disabled = n < 2; b.textContent = n >= 2 ? `Mesclar ${n} selecionadas` : 'Mesclar selecionadas'; };
+    raiz.querySelectorAll('input.sel-mescla').forEach((i) => { i.onchange = atualizar; });
+    b.onclick = async () => {
+      const sel = marcadas().map((tr) => porChave.get(tr.dataset.k)).filter(Boolean);
+      if (new Set(sel.map((c) => c.data)).size > 1) { msg.innerHTML = '<span class="st no">Só dá para mesclar cargas do mesmo dia.</span>'; return; }
+      const base = sel.find((c) => c.mesclaManual) || sel[0], outras = sel.filter((c) => c !== base);
+      const lista = [...new Set([...(base.mesclaManual || []), ...outras.flatMap((c) => [c.chave, ...(c.mesclaManual || [])])])];
+      if (!confirm(`Mesclar ${sel.length} cargas de ${fdata(base.data)}?\n\n${sel.map((c) => `• ${c.rota} (${c.placa}) · cubagem ${fcub(c.cub)} · ${c.aj ?? '–'} ajudante(s)`).join('\n')}\n\nFica "${sel.map((c) => c.rota).join(' | ')}". Vale também no KM.`)) return;
+      b.disabled = true; msg.textContent = 'salvando…';
+      try {
+        for (const c of outras) if (c.mesclaManual?.length) await salvar(u, mes, c.chave, { mesclar: null });
+        await salvar(u, mes, base.chave, { mesclar: lista });
+        await depois();
+      } catch (e) { msg.innerHTML = erro(e); b.disabled = false; }
+    };
+  }
+  raiz.querySelectorAll('button.tx-desfazer').forEach((x) => {
+    x.onclick = async () => {
+      if (!confirm('Desfazer a mescla desta carga? As linhas voltam a ser cargas separadas (no KM também), e o km e os ajudantes escolhidos na mescla voltam aos da montagem.')) return;
+      try { await salvar(x.dataset.u, mes, x.dataset.k, { mesclar: null, km: null, aj: null }); await depois(); } catch (e) { x.insertAdjacentHTML('afterend', erro(e)); }
+    };
   });
 }
 // Filtros da lista de cargas (leitor e admin). Lembra a escolha enquanto a aba do navegador estiver aberta.
@@ -270,6 +316,7 @@ async function telaUnidade(ctx, u, mes) {
     ligarFiltrosTX(document);
     ligarExportacaoTX(r, mes);
     ligarEdicaoTX(document, { mes, salvar: T.gravarAjusteTX, depois: () => manterRolagem(desenhar), erro: ctx.erro });
+    if (ehDA(u)) ligarMesclaTX(document, { u, mes, cargas: r.unidades[u].cargas, salvar: T.gravarAjusteTX, depois: () => manterRolagem(desenhar), erro: ctx.erro });
   };
   await desenhar();
 }

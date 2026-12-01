@@ -23,6 +23,17 @@ for (const n of (q.get('arquivos') || '').split('|').filter(Boolean)) {
   for (let i = cargas.length - 1; i >= 0; i--) if (cargas[i].unidade === x.unidade && x.dias.includes(cargas[i].data)) cargas.splice(i, 1);
   cargas.push(...x.cargas);
 }
+// ?sintetico=1: cargas inventadas da CB Norte (sem arquivo), para ver a mescla e o vínculo com o KM.
+let vinculoKM = null;
+if (q.get('sintetico')) {
+  const NS = await import('../../docs/js/rotas_ns.js?v=20261130-4');
+  const d = `${mes}-10`, c = (o) => ({ unidade: 'NORTE', data: d, aba: '10', rom: '', veiculo: '', fora: null, ...o });
+  cargas.push(...X.organizarCargasTX([c({ linha: 5, rota: 'ROTA A', placa: 'AAA1A11', motorista: 'MOTORISTA 1', cub: 300, aj: 1 }), c({ linha: 6, rota: 'ROTA B', placa: 'BBB2B22', motorista: 'MOTORISTA 2', cub: 200, aj: 2 }),
+    c({ linha: 7, rota: 'ROTA C', placa: 'CCC3C33', motorista: 'MOTORISTA 3', cub: 470, aj: 2 }), c({ linha: 8, rota: 'ROTA D', placa: 'CCC3C33', motorista: 'MOTORISTA 3', cub: 60, aj: null }),
+    c({ linha: 9, rota: 'ROTA E', placa: 'EEE5E55', motorista: 'MOTORISTA 5', cub: 410, aj: 1 })]));
+  vinculoKM = new Map([[NS.eloNS(d, 'AAA1A11', 'ROTA A'), { motorista: null, excluida: false, km: 100 }], [NS.eloNS(d, 'BBB2B22', 'ROTA B'), { motorista: 'MOTORISTA 9', excluida: false, km: 130 }],
+    [NS.eloNS(d, 'CCC3C33', 'ROTA C'), { motorista: null, excluida: false, km: 80 }], [NS.eloNS(d, 'CCC3C33', 'ROTA D'), { motorista: null, excluida: false, km: 78 }], [NS.eloNS(d, 'EEE5E55', 'ROTA E'), { motorista: null, excluida: true, km: 50 }]]);
+}
 const nomes = Object.fromEntries(Object.keys(X.UNIDADES_TX).map((u) => [u, buscaNomesTX({}, cadastro[u] || {})]));
 const ajustes = { NORTE: {}, SUL: {}, CBAR: {}, CCRT: {} };
 const salvar = async (u, m, k, v) => {
@@ -31,7 +42,7 @@ const salvar = async (u, m, k, v) => {
 };
 const desenhar = async () => {
   const pagina = q.get('pagina') || 'resumo', y = window.scrollY;
-  const res = X.calcularTX({ mes, cargas, ajustes, nomes });
+  const res = X.calcularTX({ mes, cargas, ajustes, nomes, vinculoKM });
   // Leitor: o mesmo JSON que vai para a publicação.
   const pub = admin ? res : JSON.parse(JSON.stringify({ unidades: X.agregadoPublicadoTX(res) }));
   const topo = (aba, t) => `<h1>Transportes 1x1 — ${t} (prévia${admin ? '' : ' · leitor'})</h1>${T.abasTX(aba, mes, admin)}`;
@@ -43,6 +54,7 @@ const desenhar = async () => {
   document.getElementById('baixarPart')?.addEventListener('click', () => T.exportarParticularidadesTX(res, mes));
   T.ligarFiltrosTX(document);
   T.ligarEdicaoTX(document, { mes, salvar, depois: desenhar, erro: (e) => `<span class="st no">${e.message}</span>` });
+  if (['NORTE', 'SUL'].includes(pagina) && admin) T.ligarMesclaTX(document, { u: pagina, mes, cargas: res.unidades[pagina].cargas, salvar, depois: desenhar, erro: (e) => `<span class="st no">${e.message}</span>` });
   window.scrollTo(0, y);
   window.resultado = res; window.publicado = pub;
 };

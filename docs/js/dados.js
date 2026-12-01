@@ -15,6 +15,8 @@ import {
 import { calcular, motivos } from './calc.js?v=20261130-4';
 import { placarPES } from './pes.js?v=20261130-4';
 import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261130-4';
+import { lerVinculoTX } from './dados_rotas_ns.js?v=20261130-4';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261130-4';
 import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261130-4';
 
 export const UNIDADES = {
@@ -308,7 +310,9 @@ export async function lerDadosKM(mes) {
     lancamentos[c] = [...(d.lancamentos || []), ...vindos];
   });
   const parametros = Object.fromEntries(await Promise.all(unidades.map(async (c) => [c, await lerParametrosKM(c, mes)])));
-  return { rotas, abastecimentos, parametros, ajustes, secoes, lancamentos, extracao };
+  // Norte/Sul: mesclas e exclusões feitas no Transportes 1x1.
+  const vinculoTX = await lerVinculoTX(mes);
+  return { rotas, abastecimentos, parametros, ajustes, secoes, lancamentos, extracao, vinculoTX };
 }
 const mesAnteriorKM = (mes) => { const [a, m] = mes.split('-').map(Number); return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`; };
 
@@ -324,7 +328,9 @@ export async function lerRotasRevisaoKM(unidade, mes) {
   const [snap, parametros] = await Promise.all([getDoc(refKM(unidade, mes)), lerParametrosKM(unidade, mes)]);
   const d = snap.data() || {};
   const rotas = (d.rotas || []).map((r) => ({ ...r, unidade })).sort((a, b) => a.data.localeCompare(b.data) || String(a.secao || '').localeCompare(String(b.secao || '')));
-  const ajustadas = aplicarAjustesKM(rotas, { [unidade]: d.ajustes || [] });
+  // Norte/Sul: mesclas e exclusões feitas no Transportes 1x1 aparecem na revisão.
+  const comAjustes = aplicarAjustesKM(rotas, { [unidade]: d.ajustes || [] });
+  const ajustadas = ['NORTE', 'SUL'].includes(unidade) ? aplicarVinculoKM(comAjustes, await lerVinculoTX(mes)) : comAjustes;
   const { orfaos } = casarAjustesKM(ajustadas.map((r) => ({ unidade, chave: r.chave })), { [unidade]: d.ajustes || [] });
   return { rotas: ajustadas, orfaos: orfaos[unidade] || [], secoes: Array.isArray(d.secoes) ? d.secoes : null, parametros, abastecimentos: d.abastecimentos || [] };
 }

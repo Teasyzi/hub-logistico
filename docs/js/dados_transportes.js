@@ -1,6 +1,7 @@
 // Transportes 1x1 no Firestore.
 //   transp_dados/{unidade}_{data}     {unidade, data, mes, cargas:[...], arquivo, atualizado}   (admin; tem nomes de motoristas)
-//   transp_ajuste/{unidade}_{mes}     {unidade, mes, itens: {chave: {aj, cub, poss, obs, excluir, incluir}}}   (admin)
+//   transp_ajuste/{unidade}_{mes}     {unidade, mes, itens: {chave: {aj, cub, poss, obs, excluir, incluir, mesclar: [chaves], km}}}   (admin)
+//                                     mesclar = cargas que o admin juntou nesta (Norte/Sul); km = km da rota mesclada (vale também no KM)
 //   transp_publicado/{unidade}_{mes}  {unidade, mes, placar (JSON: totais, por dia, por motorista e cargas que contam; sem marcas e observações do admin), publicadoEm, por}   (admin e leitores)
 //   transp_parametro/cadastro          {apelidos: {U: {NOME NO ARQUIVO: NOME COMPLETO}}}   (admin; Planilha1 do 1x1 + digitados)
 //   meta/publicacoes_transp           {meses:[...]}
@@ -9,6 +10,7 @@ import { collection, doc, getDoc, getDocs, query, where, setDoc, updateDoc, dele
 import { UNIDADES_TX, calcularTX, agregadoPublicadoTX } from './transportes.js?v=20261130-4';
 import { buscaIdaVoltaKM } from './km.js?v=20261130-4';
 import { lerParametrosKM } from './dados.js?v=20261130-4';
+import { lerVinculoKM } from './dados_rotas_ns.js?v=20261130-4';
 
 const refAjuste = (u, mes) => doc(db, 'transp_ajuste', `${u}_${mes}`);
 
@@ -58,9 +60,10 @@ export async function lerNomesTX(mes) {
   return Object.fromEntries(Object.keys(UNIDADES_TX).map((u, i) => [u, buscaNomesTX(km[i], cad[u])]));
 }
 
+// Norte/Sul: a troca de motorista e a exclusão feitas no KM valem aqui (dados_rotas_ns.js).
 export async function calcularTXAoVivo(mes) {
-  const [x, nomes] = await Promise.all([lerDadosTX(mes), lerNomesTX(mes)]);
-  return { ...calcularTX({ ...x, nomes }), ajustes: x.ajustes, atualizado: x.atualizado, arquivos: x.arquivos };
+  const [x, nomes, vinculoKM] = await Promise.all([lerDadosTX(mes), lerNomesTX(mes), lerVinculoKM(mes)]);
+  return { ...calcularTX({ ...x, nomes, vinculoKM }), ajustes: x.ajustes, atualizado: x.atualizado, arquivos: x.arquivos };
 }
 
 // Ajuste de uma carga. Campo vazio (null) apaga o ajuste daquele campo.

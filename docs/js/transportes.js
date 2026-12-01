@@ -9,6 +9,7 @@
 export const UNIDADES_TX = { NORTE: 'CB Norte', SUL: 'CB Sul', CBAR: 'DL Barreiras', CCRT: 'DL Juazeiro' };
 export const DAS_TX = ['NORTE', 'SUL'];
 export const DLS_TX = ['CBAR', 'CCRT'];
+import { aplicarMesclasTX, aplicarKMNaCargaTX, LIMITE_KM_MESCLA } from './rotas_ns.js?v=20261130-4';
 export const META_CUB_TX = { NORTE: 450, SUL: 450, CBAR: 400, CCRT: 400 };
 export const TOLERANCIA_TX = 1.05;
 export const FAIXA_ABONO_TX = 20;
@@ -215,7 +216,8 @@ export function organizarCargasTX(lista) {
 }
 
 // ---------------------------------------------------------------- cálculo
-const FORA_TXT = { carreta: 'carreta', equipamento: 'equipamento', repetida: 'carga repetida', juntada: 'juntada a outra linha', excluida: 'excluída pelo admin' };
+const FORA_TXT = { carreta: 'carreta', equipamento: 'equipamento', repetida: 'carga repetida', juntada: 'juntada a outra linha', excluida: 'excluída pelo admin',
+  mesclada: 'mesclada a outra linha', excluida_km: 'excluída no KM' };
 export const textoForaTX = (f) => FORA_TXT[f] || f;
 export const possivelRegraTX = (cub, meta) => (cub <= meta + EPS ? 1 : 2) * TOLERANCIA_TX;
 
@@ -236,6 +238,9 @@ export function calcularCargaTX(c, ajuste = {}, meta = META_CUB_TX[c.unidade]) {
   return {
     ...c, aj, cub, foraFonte: c.fora || null, ajOrigem: c.aj ?? null, cubOrigem: c.cub ?? null, ajManual: ajuste.aj != null, cubManual: ajuste.cub != null,
     fora, pendente, conta, regra, possAuto, poss, abono, possManual: manual, obs: ajuste.obs || '',
+    // Mescla (Norte/Sul): ajudantes 1 e 2 pedem a escolha do admin; km das partes acima de 5 km de diferença, o km da rota.
+    ajConflito: c.ajConflito && ajuste.aj == null ? c.ajConflito : null, kmMescla: ajuste.km ?? null,
+    kmADefinir: c.difKm != null && c.difKm > LIMITE_KM_MESCLA + EPS && ajuste.km == null,
     // Particularidade: ajudantes acima do possível (regra + abono automático), antes da edição do admin.
     excesso: conta && aj > possAuto + EPS,
     dif: conta ? aj - poss : null,
@@ -255,17 +260,20 @@ export const semCadastroNecessarioTX = (nome) => /^(frete|freteiro|generico|moto
 
 // cargas: [{…, unidade}] (todas as do mês); ajustes: {U: {chave: {...}}};
 // nomes: {U: (nome do arquivo) → {nome: nome completo, cadastrado}} (cadastro do 1x1 + do KM). Sem ele, fica o nome do arquivo.
-export function calcularTX({ mes, cargas = [], ajustes = {}, nomes = {} }) {
+// vinculoKM: Map(elo → {motorista, excluida, km}) das rotas Norte/Sul do KM (rotas_ns.js), opcional.
+export function calcularTX({ mes, cargas = [], ajustes = {}, nomes = {}, vinculoKM = null }) {
   const unidades = {};
+  const mescladas = aplicarMesclasTX(cargas.filter((c) => String(c.data).startsWith(mes)), ajustes);
   for (const u of Object.keys(UNIDADES_TX)) {
     const meta = META_CUB_TX[u], aj = ajustes[u] || {}, resolver = nomes[u];
     const semCad = new Map();
-    const lista = cargas.filter((c) => c.unidade === u && String(c.data).startsWith(mes))
+    const lista = mescladas.filter((c) => c.unidade === u)
       .sort((a, b) => a.data.localeCompare(b.data) || (a.bloco || '').localeCompare(b.bloco || '') || a.linha - b.linha)
-      .map((c) => {
+      .map((c0) => {
+        const c = aplicarKMNaCargaTX(c0, vinculoKM);
         const x = calcularCargaTX(c, aj[c.chave], meta);
         const r = c.motorista && resolver && !semCadastroNecessarioTX(c.motorista) ? resolver(c.motorista) : null;
-        x.motoristaArquivo = c.motorista || '';
+        x.motoristaArquivo = c.motoristaFonte ?? c.motorista ?? '';
         x.motorista = r?.cadastrado ? r.nome : texto(c.motorista).toUpperCase();
         x.semCadastro = !!(resolver && c.motorista && !semCadastroNecessarioTX(c.motorista) && !r?.cadastrado);
         if (x.semCadastro) { const k = texto(c.motorista).toUpperCase(); semCad.set(k, (semCad.get(k) || 0) + 1); }
@@ -281,7 +289,9 @@ export function calcularTX({ mes, cargas = [], ajustes = {}, nomes = {} }) {
       unidade: u, nome: UNIDADES_TX[u], mes, metaCub: meta, temDados: lista.length > 0,
       totais: { ...agregar(validas), ultimoDia: comDado.at(-1) || null,
         automatico: validas.filter((c) => c.abono === 'automatico').length, particularidade: validas.filter((c) => c.abono === 'particularidade').length,
-        excesso: lista.filter((c) => c.excesso).length, pendentes: lista.filter((c) => c.pendente).length, fora: lista.filter((c) => c.fora).length },
+        excesso: lista.filter((c) => c.excesso).length, pendentes: lista.filter((c) => c.pendente).length, fora: lista.filter((c) => c.fora).length,
+        ajConflito: lista.filter((c) => !c.fora && c.ajConflito).length, kmADefinir: lista.filter((c) => !c.fora && c.kmADefinir).length,
+        excluidasKM: lista.filter((c) => c.fora === 'excluida_km').length, trocasKM: lista.filter((c) => c.motoristaKM).length },
       semCadastro: [...semCad].map(([nome, n]) => ({ nome, cargas: n })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
       dias, motoristas, cargas: lista,
     };

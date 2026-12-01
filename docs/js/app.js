@@ -29,6 +29,7 @@ import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=2
 import { baixarCargas } from './exportar_cargas.js?v=20261130-4';
 import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261130-4';
 import { leitoresPainel } from './dados_painel.js?v=20261130-4';
+import { gravarAjusteTX } from './dados_transportes.js?v=20261130-4';
 
 const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
@@ -569,13 +570,24 @@ function ligarEdicaoKM(unidade, mes, lancamentos, orfaos = []) {
   for (const tr of linhas()) { tr.querySelector('.exc').onchange = pintar; if (tr.querySelector('.man')) tr.querySelector('.man').onchange = pintar; }
   for (const i of caixasSecao()) i.onchange = pintar;
   const recarregar = () => telaKMUnidade(unidade, mes, document.getElementById('diaRotas')?.value || 'todos');
+  // Km da rota mesclada no 1x1 (diferença acima de 5 km): fica no ajuste da carga do 1x1 e vale nos dois. Salva na hora.
+  for (const i of document.querySelectorAll('input.km-mescla')) i.onchange = async () => {
+    const t = i.value.trim();
+    try {
+      const km = t === '' ? null : num(t);
+      if (km != null && !(km > 0)) throw new Error('Digite um km maior que zero (ou deixe vazio para usar o maior).');
+      await gravarAjusteTX(unidade, mes, i.dataset.chaveTx, { km });
+      await recarregar();
+    } catch (err) { document.getElementById('msg').innerHTML = erro(err); }
+  };
   function ajustesDaTela() {
     const ajustes = [];
     for (const tr of linhas()) {
       // O campo mostra o nome completo. Sem mudança, fica a troca que já existia; voltar ao nome completo do arquivo desfaz a troca.
       const campo = tr.querySelector('.mot'), valor = campo.value.trim();
       const motorista = valor === campo.defaultValue.trim() ? tr.dataset.troca : valor.toLocaleUpperCase('pt-BR') === tr.dataset.padrao.toLocaleUpperCase('pt-BR') ? '' : valor;
-      const excluir = tr.querySelector('.exc').checked, manter = !!tr.querySelector('.man')?.checked;
+      // Caixa travada = excluída no 1x1: não vira exclusão do KM.
+      const cx = tr.querySelector('.exc'), excluir = cx.checked && !cx.disabled, manter = !!tr.querySelector('.man')?.checked;
       const idaTxt = tr.querySelector('.ida')?.value.trim() ?? '';
       const trocou = !!motorista, temIda = idaTxt !== '';
       if (trocou || excluir || temIda || manter) ajustes.push({ chave: tr.dataset.chave, ...(trocou ? { motorista } : {}), ...(excluir ? { excluir: true } : {}), ...(temIda ? { idaVolta: num(idaTxt) } : {}), ...(manter ? { manter: true } : {}) });

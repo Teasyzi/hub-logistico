@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testes: rotas Norte/Sul (KM ↔ 1x1, mescla)</title>
+<!-- Abrir servido por HTTP a partir da raiz do repo (code/tools/servir.ps1). Só dados sintéticos. -->
+<link rel="stylesheet" href="../../docs/css/hub.css">
+<body>
+<main><ul id="r"></ul><p id="fim">rodando…</p></main>
+<script type="module">
+const $r = document.getElementById('r');
+let ok_ = 0, falhas = 0;
+const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <code>${extra}</code>`}</li>`); };
+try {
+  const NS = await import('../../docs/js/rotas_ns.js?v=20261130-4');
+  const TX = await import('../../docs/js/transportes.js?v=20261130-4');
+  const K = await import('../../docs/js/km.js?v=20261130-4');
+  const mes = '2026-11', dia = '2026-11-10';
+  // Cargas do 1x1 (como gravadas: organizarCargasTX) e rotas do KM da mesma montagem.
+  const carga = (o) => ({ unidade: 'NORTE', data: dia, aba: '10', rom: '', placa: 'AAA1111', veiculo: '', motorista: 'ZE', cub: 300, aj: 1, fora: null, ...o });
+  const rotaKM = (o) => ({ unidade: 'NORTE', data: dia, secao: 'ROTAS DO DIA', carga: '', placa: 'AAA1111', veiculo: '', motorista: 'ZE', km: 100, idaVolta: null, ...o });
+
+  // 1) Ajudantes da mescla
+  ok('ajudantes 1 e 1 → 1', NS.ajudantesMescla([1, 1]).aj === 1 && !NS.ajudantesMescla([1, 1]).conflito);
+  ok('ajudantes 2 e 2 → 2', NS.ajudantesMescla([2, 2]).aj === 2 && !NS.ajudantesMescla([2, 2]).conflito);
+  const c12 = NS.ajudantesMescla([1, 2]);
+  ok('ajudantes 1 e 2 → 2 com aviso', c12.aj === 2 && c12.conflito?.join() === '1,2');
+
+  // 2) Mescla manual no 1x1
+  const cs = TX.organizarCargasTX([carga({ linha: 5, rota: 'ROTA A', placa: 'AAA1111', cub: 300, aj: 1 }), carga({ linha: 6, rota: 'ROTA B', placa: 'BBB2222', motorista: 'JOAO', cub: 200, aj: 2 })]);
+  const [a, b] = cs;
+  const ajustes = { NORTE: { [a.chave]: { mesclar: [b.chave] } } };
+  const r1 = TX.calcularTX({ mes, cargas: cs, ajustes });
+  const ba = r1.unidades.NORTE.cargas.find((c) => c.chave === a.chave), bb = r1.unidades.NORTE.cargas.find((c) => c.chave === b.chave);
+  ok('mescla: nome "A | B"', ba.rota === 'ROTA A | ROTA B', ba.rota);
+  ok('mescla: cubagem soma', ba.cub === 500, ba.cub);
+  ok('mescla: ajudantes 1 e 2 → 2 com aviso', ba.aj === 2 && ba.ajConflito?.join() === '1,2');
+  ok('mescla: a outra sai da conta', bb.fora === 'mesclada' && !bb.conta);
+  ok('mescla: 1 carga conta', r1.unidades.NORTE.totais.cargas === 1);
+  const r1b = TX.calcularTX({ mes, cargas: cs, ajustes: { NORTE: { [a.chave]: { mesclar: [b.chave], aj: 1 } } } });
+  ok('mescla: admin escolhe 1 → sem aviso', r1b.unidades.NORTE.cargas.find((c) => c.chave === a.chave).aj === 1 && !r1b.unidades.NORTE.cargas.find((c) => c.chave === a.chave).ajConflito);
+
+  // 3) KM → 1x1: troca de motorista e exclusão
+  const kmRotas = K.aplicarAjustesKM([rotaKM({ area: 'ROTA A', placa: 'AAA1111', km: 100 }), rotaKM({ area: 'ROTA B', placa: 'BBB2222', motorista: 'JOAO', km: 103 })], {});
+  const chA = kmRotas[0].chave, chB = kmRotas[1].chave;
+  const kmAj = K.aplicarAjustesKM(kmRotas.map(({ chave, motoristaOriginal, ...r }) => r), { NORTE: [{ chave: chA, motorista: 'PEDRO' }, { chave: chB, excluir: true }] });
+  const vk = NS.vinculoDoKM(kmAj);
+  const r2 = TX.calcularTX({ mes, cargas: cs, ajustes: {}, vinculoKM: vk });
+  const x2a = r2.unidades.NORTE.cargas.find((c) => c.chave === a.chave), x2b = r2.unidades.NORTE.cargas.find((c) => c.chave === b.chave);
+  ok('KM → 1x1: motorista trocado', x2a.motorista === 'PEDRO' && x2a.motoristaKM && x2a.motoristaArquivo === 'ZE', `${x2a.motorista}/${x2a.motoristaArquivo}`);
+  ok('KM → 1x1: excluída no KM sai do 1x1', x2b.fora === 'excluida_km' && !x2b.conta);
+
+  // 4) 1x1 → KM: mescla com diferença até 5 km → vale o maior, o outro não conta
+  const brutas = [rotaKM({ area: 'ROTA A', placa: 'AAA1111', km: 100 }), rotaKM({ area: 'ROTA B', placa: 'BBB2222', motorista: 'JOAO', km: 103 })];
+  const v4 = NS.vinculoDoTX(cs, ajustes);
+  ok('1x1 → KM: um grupo com 2 elos', v4.grupos.length === 1 && v4.grupos[0].elos.length === 2);
+  const k4 = K.calcularKM({ mes, rotas: brutas, vinculoTX: v4, hoje: '2026-12-01' });
+  const d4 = k4.unidades.NORTE.dias.find((d) => d.data === dia);
+  ok('KM: diferença 3 km → planejado = 103 (maior)', d4.kmRotas === 103, d4.kmRotas);
+  ok('KM: 1 rota conta', d4.rotas === 1, d4.rotas);
+  ok('KM: sem km a definir', k4.unidades.NORTE.revisao.kmADefinir === 0 && k4.unidades.NORTE.revisao.mesclas === 1);
+
+  // 5) diferença acima de 5 km → km a definir, vale o maior; com km digitado, vale o digitado
+  const brutas5 = [rotaKM({ area: 'ROTA A', placa: 'AAA1111', km: 100 }), rotaKM({ area: 'ROTA B', placa: 'BBB2222', motorista: 'JOAO', km: 130 })];
+  const k5 = K.calcularKM({ mes, rotas: brutas5, vinculoTX: v4, hoje: '2026-12-01' });
+  ok('KM: diferença 30 km → a definir, vale 130', k5.unidades.NORTE.revisao.kmADefinir === 1 && k5.unidades.NORTE.dias.find((d) => d.data === dia).kmRotas === 130);
+  const v5 = NS.vinculoDoTX(cs, { NORTE: { [a.chave]: { mesclar: [b.chave], km: 120 } } });
+  const k5b = K.calcularKM({ mes, rotas: brutas5, vinculoTX: v5, hoje: '2026-12-01' });
+  ok('KM: km digitado 120 vale', k5b.unidades.NORTE.revisao.kmADefinir === 0 && k5b.unidades.NORTE.dias.find((d) => d.data === dia).kmRotas === 120);
+  const m5 = Object.values(k5b.unidades.NORTE.mesclas)[0];
+  ok('KM: rota mesclada "A | B"', m5?.area === 'ROTA A | ROTA B', m5?.area);
+  // e o 1x1 também vê o km a definir
+  const r5 = TX.calcularTX({ mes, cargas: cs, ajustes, vinculoKM: NS.vinculoDoKM(K.aplicarAjustesKM(brutas5, {})) });
+  ok('1x1: km a definir aparece', r5.unidades.NORTE.cargas.find((c) => c.chave === a.chave).kmADefinir === true && r5.unidades.NORTE.totais.kmADefinir === 1);
+
+  // 6) 1x1 → KM: exclusão
+  const v6 = NS.vinculoDoTX(cs, { NORTE: { [b.chave]: { excluir: true } } });
+  const k6 = K.calcularKM({ mes, rotas: brutas, vinculoTX: v6, hoje: '2026-12-01' });
+  ok('excluída no 1x1 sai do KM', k6.unidades.NORTE.dias.find((d) => d.data === dia).kmRotas === 100 && k6.unidades.NORTE.revisao.excluidasTX === 1);
+
+  // 7) Junção automática do 1x1 (mesmo veículo, linha sem ajudantes) vira mescla no KM
+  const cj = TX.organizarCargasTX([carga({ linha: 5, rota: 'ROTA C', cub: 300, aj: 2 }), carga({ linha: 6, rota: 'ROTA D', cub: 100, aj: null })]);
+  const v7 = NS.vinculoDoTX(cj, {});
+  const k7 = K.calcularKM({ mes, rotas: [rotaKM({ area: 'ROTA C', km: 80 }), rotaKM({ area: 'ROTA D', km: 78 })], vinculoTX: v7, hoje: '2026-12-01' });
+  ok('junção automática → KM usa o maior (80)', k7.unidades.NORTE.dias.find((d) => d.data === dia).kmRotas === 80);
+
+  // 8) Barreiras/Juazeiro não entram no vínculo
+  const cb = [{ unidade: 'CBAR', data: dia, linha: 3, transporte: '123', rota: '', placa: '', motorista: 'X', cub: 100, aj: 1, chave: 'k' }];
+  ok('DLs fora do vínculo', NS.vinculoDoTX(cb, { CBAR: { k: { excluir: true } } }).excluidos.size === 0);
+  // 9) sem vínculo o cálculo do KM fica igual
+  const k9 = K.calcularKM({ mes, rotas: brutas, hoje: '2026-12-01' });
+  ok('sem vínculo: soma as duas rotas (203)', k9.unidades.NORTE.dias.find((d) => d.data === dia).kmRotas === 203);
+} catch (e) { falhas++; $r.insertAdjacentHTML('beforeend', `<li>✕ ERRO ${e.message}<pre>${e.stack}</pre></li>`); }
+document.getElementById('fim').textContent = `${ok_} ok · ${falhas} falha(s)`;
+</script>

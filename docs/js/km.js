@@ -1,5 +1,6 @@
 // Cálculo puro do acompanhamento KM planejado × realizado.
 import { diasDoMes } from './calc.js?v=20261130-4';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261130-4';
 
 export const UNIDADES_KM = {
   NORTE: { nome: 'CB Norte', local: 'MATRIZ', cor: 1 },
@@ -234,8 +235,9 @@ const localUnidade = (s) => ({ 'MATRIZ': 'NORTE', 'FILIAL II': 'SUL', 'FILIAL I'
 
 // O realizado do dia da extração da listagem de abastecimentos (e do dia de hoje) ainda está incompleto: o dia
 // aparece, mas fica fora do acumulado, como os dias depois do último abastecimento. extracao = {UNIDADE: 'AAAA-MM-DD'}.
-export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], parametros = {}, ajustes = {}, secoes = {}, lancamentos = {}, extracao = {}, hoje = hojeKM() }) {
-  const rotas = aplicarAjustesKM(rotasBrutas, ajustes);
+// vinculoTX (Norte/Sul): mesclas e exclusões feitas no Transportes 1x1 (rotas_ns.js), opcional.
+export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], parametros = {}, ajustes = {}, secoes = {}, lancamentos = {}, extracao = {}, hoje = hojeKM(), vinculoTX = null }) {
+  const rotas = aplicarVinculoKM(aplicarAjustesKM(rotasBrutas, ajustes), vinculoTX);
   const { orfaos } = casarAjustesKM(rotas.map((r) => ({ unidade: r.unidade, chave: r.chave })), ajustes);
   const dias = diasDoMes(mes);
   const unidades = {};
@@ -246,7 +248,7 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
     const espelhos = espelhosKM(doMes);
     const asMes = abastecimentos.filter((a) => a.unidade === c && a.data?.startsWith(mes)), placasFora = placasForaKM(asMes);
     const equip = Object.fromEntries(doMes.map((r) => [r.chave, equipamentoKM(r, placasFora)]).filter(([, m]) => m));
-    const ativas = doMes.filter((r) => !r.excluida && rotaNaSecao(r, secoes[c]) && !espelhos.has(r.chave) && !equip[r.chave]);
+    const ativas = doMes.filter((r) => !r.excluida && !r.excluidaTX && !r.mescladaEm && rotaNaSecao(r, secoes[c]) && !espelhos.has(r.chave) && !equip[r.chave]);
     const dups = duplicadasKM(ativas);
     const rs = ativas.filter((r) => !dups.has(r.chave));
     const busca = buscaIdaVoltaKM(par);
@@ -299,7 +301,14 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
     // Ajustes salvos que não acharam mais a rota (só admin; o agregado publicado não leva a revisão).
     revisao.ajustesOrfaos = orfaos[c] || [];
     revisao.foraDaSecao = doMes.filter((r) => !r.excluida && !rotaNaSecao(r, secoes[c])).length;
-    unidades[c] = { unidade: c, nome: u.nome, temDados: doMes.length > 0 || asMes.length > 0, revisao, dias: exibidos, ultimoDia, duplicadas: [...dups], espelhos: Object.fromEntries(espelhos), equipamentos: equip, totais: { planejado, realizado, diferenca, dispersao,
+    // Vínculo com o 1x1 (Norte/Sul): rotas mescladas, km a definir (diferença acima de 5 km) e exclusões feitas lá.
+    const mesclas = Object.fromEntries(doMes.filter((r) => r.mescla).map((r) => [r.chave, { ...r.mescla, area: r.area, km: r.km, data: r.data }]));
+    const mescladas = Object.fromEntries(doMes.filter((r) => r.mescladaEm).map((r) => [r.chave, { em: r.mescladaEm, area: r.mescladaArea }]));
+    const excluidasTX = doMes.filter((r) => r.excluidaTX && !r.excluida).map((r) => r.chave);
+    revisao.mesclas = Object.keys(mesclas).length;
+    revisao.kmADefinir = Object.values(mesclas).filter((m) => m.aDefinir).length;
+    revisao.excluidasTX = excluidasTX.length;
+    unidades[c] = { unidade: c, nome: u.nome, temDados: doMes.length > 0 || asMes.length > 0, revisao, dias: exibidos, ultimoDia, duplicadas: [...dups], espelhos: Object.fromEntries(espelhos), equipamentos: equip, mesclas, mescladas, excluidasTX, totais: { planejado, realizado, diferenca, dispersao,
       custo: par.cpk == null ? null : diferenca * Number(par.cpk), dentroMeta: dispersao == null ? null : dispersao >= -(Number(par.meta) || 0), cpk: par.cpk == null ? null : Number(par.cpk), cpkHerdadoDe: par.cpkHerdadoDe || null, meta: Number(par.meta) || 0.05 }, motoristas };
   }
   return { mes, unidades };
