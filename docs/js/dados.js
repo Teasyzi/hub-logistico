@@ -12,12 +12,13 @@ import { db, auth } from './firebase.js';
 import {
   collection, doc, getDoc, getDocs, query, where, writeBatch, setDoc, addDoc, serverTimestamp, orderBy, limit,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { calcular, motivos } from './calc.js?v=20261130-4';
-import { placarPES } from './pes.js?v=20261130-4';
-import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261130-4';
-import { lerVinculoTX } from './dados_rotas_ns.js?v=20261130-4';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261130-4';
-import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261130-4';
+import { calcular, motivos } from './calc.js?v=20261201-1';
+import { placarPES } from './pes.js?v=20261201-1';
+import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261201-1';
+import { lerVinculoTX } from './dados_rotas_ns.js?v=20261201-1';
+import { garantirAberto } from './dados_fechamento.js?v=20261201-1';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261201-1';
+import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261201-1';
 
 export const UNIDADES = {
   CBAR: { nome: 'DL Barreiras', cor: 1 },
@@ -67,6 +68,7 @@ async function apagarDias(col, linhas, contem) {
 }
 
 export async function gravarVenda(linhas) {
+  await garantirAberto('montagem', linhas.map((x) => x.data));
   await apagarDias('venda', linhas, (x, datas) => datas.has(x.data));
   // Duas linhas do mesmo transporte no mesmo dia somam (o volume é o total do dia).
   const porChave = new Map();
@@ -80,6 +82,7 @@ export async function gravarVenda(linhas) {
 }
 
 export async function gravarRetorno(linhas) {
+  await garantirAberto('montagem', linhas.map((x) => x.data));
   await apagarDias('retorno', linhas, (x, datas) => (x.itens || []).some((i) => datas.has(i.data)));
   const porT = new Map();
   for (const r of linhas) {
@@ -93,6 +96,7 @@ export async function gravarRetorno(linhas) {
 
 // Grava planejamento respeitando a prioridade: manual > Resumo do dia > planilha antiga
 export async function gravarPlan(lista, origem) {
+  await garantirAberto('montagem', lista.map((x) => x.data));
   const ops = [];
   for (const p of lista) {
     const ref = doc(db, 'planejamento', `${p.centro}_${p.data}`);
@@ -134,6 +138,7 @@ export async function lerParametros(centro, mes) {
 }
 
 export async function gravarParametros(centro, mes, valores, origem) {
+  await garantirAberto('montagem', mes);
   const atual = await lerParametros(centro, mes);
   const v = { ...atual.valores }, o = { ...atual.origem };
   for (const [k, x] of Object.entries(valores)) {
@@ -184,6 +189,7 @@ export async function lerPlanMes(centro, mes) {
 }
 
 export async function salvarPlanManual(centro, mes, porDia) {
+  await garantirAberto('montagem', mes);
   const ops = [];
   for (const [data, vals] of Object.entries(porDia)) {
     ops.push([doc(db, 'planejamento', `${centro}_${data}`), { ...vals, centro, data, mes, origem: 'manual', atualizado: serverTimestamp() }, { merge: true }]);
@@ -218,6 +224,7 @@ export async function mesesComDados() {
 }
 
 export async function publicar(mes) {
+  await garantirAberto('montagem', mes);
   for (const c of Object.keys(UNIDADES)) {
     const { resultado, motivos: mot } = await calcularAoVivo(c, mes);
     await setDoc(doc(db, 'publicado', `${c}_${mes}`), {
@@ -251,6 +258,7 @@ export async function lerDigPES(centro, mes) {
 }
 
 export async function gravarDigPES(centro, mes, dig) {
+  await garantirAberto('pes', mes);
   await setDoc(doc(db, 'pes', `${centro}_${mes}`), {
     centro, mes, valores: dig.valores || {}, metas: dig.metas || {}, solar: dig.solar || {}, atualizado: serverTimestamp(),
   });
@@ -269,6 +277,7 @@ export async function placarAoVivo(centro, mes) {
 }
 
 export async function publicarPES(mes) {
+  await garantirAberto('pes', mes);
   for (const c of Object.keys(UNIDADES)) {
     const placar = await placarAoVivo(c, mes);
     await setDoc(doc(db, 'pes_publicado', `${c}_${mes}`), {
@@ -319,6 +328,7 @@ const mesAnteriorKM = (mes) => { const [a, m] = mes.split('-').map(Number); retu
 // Lançamentos manuais (mover km entre dias/meses e observações) da unidade no mês. Só admin.
 export async function lerLancamentosKM(unidade, mes) { return (await getDoc(refKM(unidade, mes))).data()?.lancamentos || []; }
 export async function gravarLancamentosKM(unidade, mes, lancamentos) {
+  await garantirAberto('km', mes);
   const dados = { unidade, mes, lancamentos, atualizado: serverTimestamp() };
   await setDoc(refKM(unidade, mes), dados, { mergeFields: Object.keys(dados) });
 }
@@ -338,6 +348,7 @@ export async function lerRotasRevisaoKM(unidade, mes) {
 // Ajustes = [{chave, motorista?, excluir?, idaVolta?}] e seções da montagem que entram no planejado.
 // Ficam em campos próprios de km_dados, que a reimportação de rotas não apaga.
 export async function gravarAjustesKM(unidade, mes, ajustes, secoes) {
+  await garantirAberto('km', mes);
   const dados = { unidade, mes, ajustes, atualizado: serverTimestamp(), ...(secoes ? { secoes } : {}) };
   await setDoc(refKM(unidade, mes), dados, { mergeFields: Object.keys(dados) });
 }
@@ -374,6 +385,7 @@ async function gravarParcialKM(unidade, mes, tipo, linhas, extra = {}) {
 }
 
 export async function gravarRotasKM(linhas) {
+  await garantirAberto('km', linhas.map((x) => x.data));
   const grupos = new Map();
   for (const r of linhas) { const k = `${r.unidade}|${r.data.slice(0, 7)}`; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); }
   for (const [k, rs] of grupos) { const [c, m] = k.split('|'); await gravarParcialKM(c, m, 'rotas', rs); }
@@ -382,6 +394,7 @@ export async function gravarRotasKM(linhas) {
 
 // extraidoEm: dia em que a listagem foi tirada do sistema. O realizado desse dia ainda está incompleto e fica fora do acumulado.
 export async function gravarAbastecimentosKM(linhas, extraidoEm = null) {
+  await garantirAberto('km', linhas.map((x) => x.data));
   const grupos = new Map();
   for (const a of linhas) { const k = `${a.unidade}|${a.data.slice(0, 7)}`; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(a); }
   for (const [k, as] of grupos) { const [c, m] = k.split('|'); await gravarParcialKM(c, m, 'abastecimentos', as, extraidoEm ? { extracaoAbastecimentos: extraidoEm } : {}); }
@@ -415,6 +428,7 @@ export async function lerParametrosMesKM(unidade, mes) {
   return (await getDoc(doc(db, 'km_parametro', `${unidade}_${mes}`))).data()?.valores || {};
 }
 export async function gravarParametrosKM(unidade, mes, valores) {
+  await garantirAberto('km', mes);
   await setDoc(doc(db, 'km_parametro', `${unidade}_${mes}`), { unidade, mes, valores, atualizado: serverTimestamp() });
 }
 
@@ -433,6 +447,7 @@ export async function calcularKMAoVivo(mes) {
 }
 
 export async function publicarKM(mes) {
+  await garantirAberto('km', mes);
   const resultado = await calcularKMAoVivo(mes), agregado = agregadoPublicado(resultado);
   if (!Object.values(resultado.unidades).some((u) => u.temDados)) throw new Error('Não há dados de KM importados para publicar neste mês.');
   for (const [c, placar] of Object.entries(agregado)) {

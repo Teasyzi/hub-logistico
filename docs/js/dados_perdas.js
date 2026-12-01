@@ -7,8 +7,9 @@
 //   meta/publicacoes_perdas         {meses:[...]}
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { calcularPerdas, agregadoPublicadoPerdas, DLS_PERDAS } from './perdas.js?v=20261130-4';
-import { calcularAoVivo } from './dados.js?v=20261130-4';
+import { garantirAberto } from './dados_fechamento.js?v=20261201-1';
+import { calcularPerdas, agregadoPublicadoPerdas, DLS_PERDAS } from './perdas.js?v=20261201-1';
+import { calcularAoVivo } from './dados.js?v=20261201-1';
 
 const refDados = (dl, mes) => doc(db, 'perdas_dados', `${dl}_${mes}`);
 const refPar = (id) => doc(db, 'perdas_parametro', id);
@@ -40,6 +41,7 @@ export async function gravarReferenciaProdutosPerdas(itens, arquivo) {
 
 // MB59: substitui do primeiro ao último dia que o arquivo cobre (por DL e mês). Inventário: substitui o do mês.
 export async function gravarPerdas({ movimentos = [], inventario = [], volume = null, mesInventario = null }) {
+  await garantirAberto('perdas', [...movimentos.map((m) => m.data), ...(inventario.length ? [mesInventario] : [])]);
   const grupos = new Map(), pega = (k) => { if (!grupos.has(k)) grupos.set(k, { mov: [], inv: [] }); return grupos.get(k); };
   for (const m of movimentos) pega(`${m.centro}|${m.data.slice(0, 7)}`).mov.push(m);
   if (inventario.length && !mesInventario) throw new Error('Informe o mês de referência do inventário.');
@@ -62,6 +64,7 @@ export async function gravarPerdas({ movimentos = [], inventario = [], volume = 
 
 export async function lerParametrosPerdas(dl, mes) { return (await getDoc(refPar(`${dl}_${mes}`))).data() || {}; }
 export async function gravarParametrosPerdas(dl, mes, valores) {
+  await garantirAberto('perdas', mes);
   await setDoc(refPar(`${dl}_${mes}`), { dl, mes, ...valores, atualizado: serverTimestamp() });
 }
 
@@ -91,6 +94,7 @@ export async function calcularPerdasAoVivo(mes) {
 }
 
 export async function publicarPerdas(mes) {
+  await garantirAberto('perdas', mes);
   const r = await calcularPerdasAoVivo(mes), ag = agregadoPublicadoPerdas(r);
   for (const [c, placar] of Object.entries(ag)) {
     await setDoc(doc(db, 'perdas_publicado', `${c}_${mes}`), { dl: c, mes, placar: JSON.stringify(placar), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });

@@ -5,7 +5,8 @@
 //   estado/agenda_{AAAA-MM} {marcas: {chave: {em, por, obs}}}, coleção que já é só do admin.
 import { db, auth } from './firebase.js';
 import { collection, doc, getDoc, getDocs, query, where, setDoc, updateDoc, deleteField, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { isoLocal, mesDe, mesAnteriorAg, mesSeguinteAg, montarAgenda } from './agenda.js?v=20261130-4';
+import { isoLocal, mesDe, mesAnteriorAg, mesSeguinteAg, montarAgenda } from './agenda.js?v=20261201-1';
+import { lerFechamentos } from './dados_fechamento.js?v=20261201-1';
 
 const FONTES_MES = ['publicado', 'km_publicado', 'transp_publicado', 'fr_publicado', 'perdas_publicado', 'retorno_publicado', 'pes_publicado', 'kpi_publicado'];
 const refMarcas = (mes) => doc(db, 'estado', `agenda_${mes}`);
@@ -39,13 +40,14 @@ async function lerMarcas(meses) {
 
 export async function lerAgenda(agora = new Date()) {
   const mes = mesDe(isoLocal(agora)), ant = mesAnteriorAg(mes);
-  const [imports, pubs, marcas, mont] = await Promise.all([
+  const [imports, pubs, marcas, mont, fechados] = await Promise.all([
     lerImports(agora), lerPubs(ant), lerMarcas([mes, ant, mesAnteriorAg(ant)]),
     getDocs(query(collection(db, 'mont_dia'), where('mes', 'in', [mes, ant]))).then((s) => s.docs.map((d) => d.data()?.atualizado)).catch(() => []),
+    lerFechamentos().catch(() => ({})),
   ]);
   // Montadores só passaram a registrar no log em 30/11/2026: a data em que cada dia foi gravado também conta como envio.
   for (const a of mont) { const m = a?.toDate ? a.toDate() : typeof a === 'number' ? new Date(a) : null; if (m && !Number.isNaN(m.getTime())) imports.push({ ac: 'montadores', tipo: 'listas', dia: isoLocal(m) }); }
-  return montarAgenda({ imports, pubs, marcas }, agora);
+  return montarAgenda({ imports, pubs, marcas, fechados }, agora);
 }
 
 // Liga (valor = {obs?}) ou desliga (valor = null) uma marcação. mesDoc = mês do documento onde ela fica.

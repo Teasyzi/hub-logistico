@@ -254,3 +254,10 @@ svg text.fr-pct{font-size:10px;font-weight:700}svg text.fr-pct.ok{fill:var(--goo
 .cm-check{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 12px}.cm-check b{font-size:13px}
 .ag-top{margin:4px 0 0;padding-left:18px}.ag-top li{margin:4px 0}
 .ag-card{margin-bottom:16px}
+/* Fechamento do mês */
+.fech-selo{display:inline-block;color:var(--good);background:var(--goodbg);border-radius:4px;padding:1px 7px;font-weight:700;font-size:12px;letter-spacing:.3px;text-decoration:none;white-space:nowrap}
+a.fech-selo:hover{outline:1px solid var(--good)}
+.fech-tab td{vertical-align:top}.fech-tab tr.fech-ok td{background:var(--row)}.fech-tab .btn{padding:4px 12px}
+.fech-grade th,.fech-grade td{text-align:center}.fech-grade td.t,.fech-grade th.t{text-align:left}
+.fech-faixa{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.fech-faixa .btn{padding:3px 12px}
+.travado{opacity:.55;cursor:not-allowed}

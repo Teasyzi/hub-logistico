@@ -146,7 +146,9 @@ export function montarAgenda(ev, agora = new Date()) {
     if (r.fech) {
       const manual = ev.marcas?.[chaveFech(r.id, mesFech)];
       const pub = r.fech.pub ? ev.pubs?.[r.fech.pub]?.[mesFech] || null : null;
-      const feitoEm = pub || (manual?.em ? new Date(manual.em) : null);
+      // Mês fechado no ⚙ Fechamento (publicado e travado) também é fechamento feito.
+      const fechado = ev.fechados?.[r.id]?.[mesFech];
+      const feitoEm = (fechado?.em ? new Date(fechado.em) : null) || pub || (manual?.em ? new Date(manual.em) : null);
       const pre = (r.pre || []).map((t, i) => ({ texto: t, feito: !!ev.marcas?.[chavePre(r.id, i, mesFech)], chave: chavePre(r.id, i, mesFech) }));
       fechamento.push({ rotina: r, mes: mesFech, pre, manual: !!manual, pub: !!pub, ...statusFechamento(r, mesFech, feitoEm, agora, folgas, pre.filter((p) => !p.feito).map((p) => p.texto)) });
     }

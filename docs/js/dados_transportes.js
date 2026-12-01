@@ -7,15 +7,17 @@
 //   meta/publicacoes_transp           {meses:[...]}
 import { db, auth } from './firebase.js';
 import { collection, doc, getDoc, getDocs, query, where, setDoc, updateDoc, deleteField, FieldPath, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { UNIDADES_TX, calcularTX, agregadoPublicadoTX } from './transportes.js?v=20261130-4';
-import { buscaIdaVoltaKM } from './km.js?v=20261130-4';
-import { lerParametrosKM } from './dados.js?v=20261130-4';
-import { lerVinculoKM } from './dados_rotas_ns.js?v=20261130-4';
+import { garantirAberto } from './dados_fechamento.js?v=20261201-1';
+import { UNIDADES_TX, calcularTX, agregadoPublicadoTX } from './transportes.js?v=20261201-1';
+import { buscaIdaVoltaKM } from './km.js?v=20261201-1';
+import { lerParametrosKM } from './dados.js?v=20261201-1';
+import { lerVinculoKM } from './dados_rotas_ns.js?v=20261201-1';
 
 const refAjuste = (u, mes) => doc(db, 'transp_ajuste', `${u}_${mes}`);
 
 // Cada dia do arquivo substitui o dia guardado daquela unidade (reimportar corrige o dia).
 export async function gravarCargasTX(unidade, cargas, arquivo) {
+  await garantirAberto('transportes', cargas.map((c) => c.data));
   const porDia = new Map();
   for (const c of cargas) { if (!porDia.has(c.data)) porDia.set(c.data, []); porDia.get(c.data).push(c); }
   for (const [data, lista] of porDia) {
@@ -68,6 +70,7 @@ export async function calcularTXAoVivo(mes) {
 
 // Ajuste de uma carga. Campo vazio (null) apaga o ajuste daquele campo.
 export async function gravarAjusteTX(unidade, mes, chaveCarga, valores) {
+  await garantirAberto('transportes', mes);
   const ref = refAjuste(unidade, mes);
   await setDoc(ref, { unidade, mes, atualizado: serverTimestamp() }, { merge: true });
   const campos = [];
@@ -76,6 +79,7 @@ export async function gravarAjusteTX(unidade, mes, chaveCarga, valores) {
 }
 
 export async function publicarTX(mes) {
+  await garantirAberto('transportes', mes);
   const r = await calcularTXAoVivo(mes), ag = agregadoPublicadoTX(r);
   for (const [u, placar] of Object.entries(ag)) {
     await setDoc(doc(db, 'transp_publicado', `${u}_${mes}`), { unidade: u, mes, placar: JSON.stringify(placar), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });

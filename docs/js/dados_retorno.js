@@ -6,7 +6,8 @@
 // Os DLs não têm coleção própria: usam venda/ e retorno/ da Montagem de Cargas.
 import { db, auth } from './firebase.js';
 import { collection, doc, getDoc, getDocs, query, where, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { UNIDADES_RET, DAS_RET, DLS_RET, calcularRetorno, agregadoPublicadoRetorno } from './retorno.js?v=20261130-4';
+import { garantirAberto } from './dados_fechamento.js?v=20261201-1';
+import { UNIDADES_RET, DAS_RET, DLS_RET, calcularRetorno, agregadoPublicadoRetorno } from './retorno.js?v=20261201-1';
 
 const refDados = (u, mes) => doc(db, 'retorno_dados', `${u}_${mes}`);
 const refPar = (u, mes) => doc(db, 'retorno_parametro', `${u}_${mes}`);
@@ -18,6 +19,7 @@ async function doMes(col, centro, mes) {
 
 // Grava o que o arquivo trouxe: motivos e motoristas substituem os do mês; o que o arquivo não tem fica como estava.
 export async function gravarRetornoDA(mes, unidades, arquivo) {
+  await garantirAberto('retorno', mes);
   let n = 0;
   for (const [u, x] of Object.entries(unidades)) {
     if (!DAS_RET.includes(u)) continue;
@@ -36,6 +38,7 @@ export async function lerParametrosRetorno(mes) {
   return Object.fromEntries(us.map((u, i) => [u, xs[i].data() || {}]));
 }
 export async function gravarParametrosRetorno(mes, valores) {
+  await garantirAberto('retorno', mes);
   for (const [u, v] of Object.entries(valores)) await setDoc(refPar(u, mes), { unidade: u, mes, ...v, atualizado: serverTimestamp() });
 }
 
@@ -57,6 +60,7 @@ export async function calcularRetornoAoVivo(mes) {
 }
 
 export async function publicarRetorno(mes) {
+  await garantirAberto('retorno', mes);
   const r = await calcularRetornoAoVivo(mes), ag = agregadoPublicadoRetorno(r);
   for (const [u, placar] of Object.entries(ag)) {
     await setDoc(doc(db, 'retorno_publicado', `${u}_${mes}`), { unidade: u, mes, placar: JSON.stringify(placar), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });

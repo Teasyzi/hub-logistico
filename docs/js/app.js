@@ -4,38 +4,40 @@ import { auth } from './firebase.js';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import * as D from './dados.js?v=20261130-4';
-import { lerArquivo, num } from './importar.js?v=20261130-4';
-import * as V from './views.js?v=20261130-4';
-import { hojeKM } from './km.js?v=20261130-4';
-import { rotearPerdas } from './perdas_telas.js?v=20261130-4';
-import { rotearRetorno } from './retorno_telas.js?v=20261130-4';
-import { rotearFR } from './fillrate_telas.js?v=20261130-4';
-import { rotearTX } from './transportes_telas.js?v=20261130-4';
-import { rotearGV } from './gestao_telas.js?v=20261130-4';
-import { rotearRP } from './reprog_telas.js?v=20261130-4';
-import { rotearKPI } from './kpi_telas.js?v=20261130-4';
-import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261130-4';
-import { rotearCentral } from './central_telas.js?v=20261130-4';
-import { diasDoMes } from './calc.js?v=20261130-4';
-import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261130-4';
-import { exportarPES } from './exportar_pes.js?v=20261130-4';
-import { exportarMontagem } from './exportar_montagem.js?v=20261130-4';
-import { exportarKM } from './exportar_km.js?v=20261130-4';
-import { conectarModeloExportacao } from './modelos.js?v=20261130-4';
-import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261130-4';
-import { exportarMontadores } from './exportar_montadores.js?v=20261130-4';
-import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261130-4';
-import { baixarCargas } from './exportar_cargas.js?v=20261130-4';
-import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261130-4';
-import { leitoresPainel } from './dados_painel.js?v=20261130-4';
-import { gravarAjusteTX } from './dados_transportes.js?v=20261130-4';
+import * as D from './dados.js?v=20261201-1';
+import { lerArquivo, num } from './importar.js?v=20261201-1';
+import * as V from './views.js?v=20261201-1';
+import { hojeKM } from './km.js?v=20261201-1';
+import { rotearPerdas } from './perdas_telas.js?v=20261201-1';
+import { rotearRetorno } from './retorno_telas.js?v=20261201-1';
+import { rotearFR } from './fillrate_telas.js?v=20261201-1';
+import { rotearTX } from './transportes_telas.js?v=20261201-1';
+import { rotearGV } from './gestao_telas.js?v=20261201-1';
+import { rotearRP } from './reprog_telas.js?v=20261201-1';
+import { rotearKPI } from './kpi_telas.js?v=20261201-1';
+import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261201-1';
+import { rotearCentral } from './central_telas.js?v=20261201-1';
+import { diasDoMes } from './calc.js?v=20261201-1';
+import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261201-1';
+import { exportarPES } from './exportar_pes.js?v=20261201-1';
+import { exportarMontagem } from './exportar_montagem.js?v=20261201-1';
+import { exportarKM } from './exportar_km.js?v=20261201-1';
+import { conectarModeloExportacao } from './modelos.js?v=20261201-1';
+import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261201-1';
+import { exportarMontadores } from './exportar_montadores.js?v=20261201-1';
+import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261201-1';
+import { baixarCargas } from './exportar_cargas.js?v=20261201-1';
+import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261201-1';
+import { leitoresPainel } from './dados_painel.js?v=20261201-1';
+import { gravarAjusteTX } from './dados_transportes.js?v=20261201-1';
+import { rotearFechamento, aplicarTravaFechamento } from './fechamento_telas.js?v=20261201-1';
 
 const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
 const adminNaTela = () => estado.admin && !estado.visualizarComoVisitante;
 const mesAtual = () => new Date().toISOString().slice(0, 7);
-const html = (h) => { $app.innerHTML = h; };
+// Toda tela desenhada passa pela trava do fechamento: mês fechado fica só para leitura (admin).
+const html = (h) => { $app.innerHTML = h; aplicarTravaFechamento($app, { hash: location.hash, admin: adminNaTela(), rotear }).catch(() => {}); };
 const erro = (e) => `<div class="erro">${V.E(e?.message || e)}</div>`;
 const mesP = (s) => (/^\d{4}-\d{2}$/.test(s || '') ? s : null);
 const quandoImportou = (r) => r.em?.toDate ? r.em.toDate().toLocaleString('pt-BR') : '';
@@ -935,7 +937,8 @@ async function telaCargasPublicar(dataPedida) {
 
 // ---------------------------------------------------------------- painel principal e acessos (admin)
 async function telaPainel() {
-  html(`<p><a class="btn" href="#/central">Central de Importação →</a> <span class="small">solte todos os arquivos do dia, confira e grave de uma vez</span></p><section class="bloco ag-card" id="agendaCard"><div class="faixa">Agenda do admin</div><div class="corpo"><p class="small">Montando a agenda…</p></div></section>${painelPrincipal()}`);
+  html(`<p><a class="btn" href="#/central">Central de Importação →</a> <span class="small">solte todos os arquivos do dia, confira e grave de uma vez</span>
+ &nbsp; <a class="btn sec" href="#/fechamento">Fechamento do mês →</a> <span class="small">confere, publica e trava o mês de cada acompanhamento</span></p><section class="bloco ag-card" id="agendaCard"><div class="faixa">Agenda do admin</div><div class="corpo"><p class="small">Montando a agenda…</p></div></section>${painelPrincipal()}`);
   cardAgenda(document.getElementById('agendaCard'));
   ligarCopiarPainel($app);
   await preencherPainel($app, leitoresPainel(mesAtual()));
@@ -1065,9 +1068,13 @@ async function rotear() {
       if (sub === 'importar') return await telaMontadoresImportar();
       if (sub === 'exportar') return await telaMontadoresExportar(mes);
     }
+    if (p[0] === 'fechamentos' || p[0] === 'fechamento') {
+      cabecalhoSite();
+      return await rotearFechamento(p, { html, erro, estado, adminNaTela, mesAtual, mesP, ligarTopo });
+    }
     cabecalhoSite();
     if (!adminNaTela()) {
-      return html('<div class="card"><h1>Hub Logístico</h1><p>Abra o acompanhamento pelo link que você recebeu por e-mail.</p></div>');
+      return html('<div class="card"><h1>Hub Logístico</h1><p>Abra o acompanhamento pelo link que você recebeu por e-mail.</p><p><a href="#/fechamentos">Ver os meses fechados de cada acompanhamento →</a></p></div>');
     }
     if (p[0] === 'acessos') return await telaAcessos();
     if (p[0] === 'agenda') return await rotearAgenda(p, { html, erro, estado, adminNaTela, mesAtual, mesP, ligarTopo });

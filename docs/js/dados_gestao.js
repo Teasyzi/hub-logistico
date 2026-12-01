@@ -8,12 +8,13 @@
 // O que vale em cada célula: digitado à mão > automático do Hub > importado (efetivoGV em gestao.js).
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { UNIDADES_GV, aplicarGV, editarGV, porAnoGV, autoDoMesGV, efetivoGV, KPI_CELULAS_GV, FONTES_AUTO_GV } from './gestao.js?v=20261130-4';
-import { lerEfetivoKPI } from './dados_kpi.js?v=20261130-4';
-import { calcularAoVivo } from './dados.js?v=20261130-4';
-import { calcularKMAoVivo } from './dados.js?v=20261130-4';
-import { calcularPerdasAoVivo } from './dados_perdas.js?v=20261130-4';
-import { calcularTXAoVivo } from './dados_transportes.js?v=20261130-4';
+import { garantirAberto } from './dados_fechamento.js?v=20261201-1';
+import { UNIDADES_GV, aplicarGV, editarGV, porAnoGV, autoDoMesGV, efetivoGV, KPI_CELULAS_GV, FONTES_AUTO_GV } from './gestao.js?v=20261201-1';
+import { lerEfetivoKPI } from './dados_kpi.js?v=20261201-1';
+import { calcularAoVivo } from './dados.js?v=20261201-1';
+import { calcularKMAoVivo } from './dados.js?v=20261201-1';
+import { calcularPerdasAoVivo } from './dados_perdas.js?v=20261201-1';
+import { calcularTXAoVivo } from './dados_transportes.js?v=20261201-1';
 
 const refDados = (u, ano) => doc(db, 'gav_dados', `${u}_${ano}`);
 const refPub = (u, ano) => doc(db, 'gav_publicado', `${u}_${ano}`);
@@ -39,7 +40,9 @@ async function gravarAno(u, ano, x) {
 }
 
 // Junta o que o arquivo trouxe (lerArquivoGV) aos valores de cada DL e ano. Devolve {u: {ano: {n, mantidos}}}.
+const mesGV = (ano, mes) => `${ano}-${String(mes).padStart(2, '0')}`;
 export async function gravarImportacaoGV(lido) {
+  await garantirAberto('gestao', Object.values(lido.unidades || {}).flat().filter((e) => e.ano && e.mes).map((e) => mesGV(e.ano, e.mes)));
   const out = {};
   for (const [u, anos] of Object.entries(porAnoGV(lido))) {
     if (!UNIDADES_GV[u]) continue;
@@ -53,7 +56,8 @@ export async function gravarImportacaoGV(lido) {
 }
 
 export async function gravarEdicoesGV(u, ano, edicoes) {
-  const r = editarGV(await lerAnoGV(u, ano), edicoes);
+  await garantirAberto('gestao', edicoes.map((e) => mesGV(ano, e.mes)));
+  const r =editarGV(await lerAnoGV(u, ano), edicoes);
   await gravarAno(u, ano, r);
   return r;
 }

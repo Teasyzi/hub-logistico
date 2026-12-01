@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testes: fechamento do mês</title>
+<!-- Abrir servido por HTTP a partir da raiz do repo (code/tools/servir.ps1). Só dados sintéticos; não grava nada.
+     ?ver=admin|leitor|trava mostra a tela correspondente embaixo dos testes. -->
+<link rel="stylesheet" href="../../docs/css/hub.css">
+<body>
+<main><ul id="r"></ul><p id="fim">rodando…</p><div id="tela"></div></main>
+<script type="module">
+const $r = document.getElementById('r');
+let ok_ = 0, falhas = 0;
+const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <code>${extra}</code>`}</li>`); };
+try {
+  const F = await import('../../docs/js/fechamento.js?v=20261201-1');
+  const FT = await import('../../docs/js/fechamento_telas.js?v=20261201-1');
+  const A = await import('../../docs/js/agenda.js?v=20261201-1');
+
+  ok('9 acompanhamentos no fechamento', F.FECHAMENTO.length === 9);
+  ok('todos ligados a uma rotina da Agenda', F.FECHAMENTO.every((a) => A.rotinaPorId[a.agenda]?.fech));
+  ok('mesesDe: datas, meses e repetidos', F.mesesDe(['2026-11-03', '2026-11', '2026-10-31', null, 'x']).join() === '2026-10,2026-11');
+  ok('mesesFechados', F.mesesFechados({ '2026-11': { em: 1 } }, ['2026-11-30', '2026-12-01']).join() === '2026-11');
+  ok('ultimosMeses atravessa o ano', F.ultimosMeses('2026-02', 4).join() === '2026-02,2026-01,2025-12,2025-11');
+  ok('mês do fechamento = mês anterior', F.mesDoFechamento('2026-12-01') === '2026-11' && F.mesDoFechamento('2027-01-05') === '2026-12');
+  ok('rota do acompanhamento', F.acompDaRota('km')?.id === 'km' && F.acompDaRota('central') === null);
+
+  // Agenda: mês fechado no Hub conta como fechamento feito.
+  const agora = new Date('2026-12-02T12:00:00');
+  const ag = A.montarAgenda({ imports: [], pubs: {}, marcas: {}, fechados: { km: { '2026-11': { em: Date.parse('2026-12-02T10:00:00') } } } }, agora);
+  const km = ag.fechamento.find((x) => x.rotina.id === 'km'), tx = ag.fechamento.find((x) => x.rotina.id === 'transportes');
+  ok('Agenda: KM fechado = feito', km.status === 'ok', km.status);
+  ok('Agenda: 1x1 aberto continua no prazo', tx.status !== 'ok', tx.status);
+
+  // Telas puras
+  const linhas = F.FECHAMENTO.map((a, i) => ({ a, fechado: i === 1 ? { em: Date.parse('2026-12-02T10:00:00'), por: 'admin@exemplo' } : null, prazo: 'prazo 07/12', pre: i === 1 ? [{ texto: 'CPK do mês', feito: true }] : [],
+    conf: a.id === 'transportes' ? ['CB Norte: 2 mescla(s) a decidir'] : a.id === 'km' ? [] : null }));
+  const hA = FT.paginaFechamentoAdmin('2026-11', linhas);
+  ok('admin: 8 botões Fechar e 1 Reabrir', (hA.match(/fech-fechar/g) || []).length === 8 && (hA.match(/fech-reabrir/g) || []).length === 1);
+  ok('admin: conta os fechados', hA.includes('1 de 9'));
+  ok('admin: mostra pendência do 1x1', hA.includes('mescla(s) a decidir'));
+  const hL = FT.paginaFechamentosLeitor({ km: { '2026-11': { em: Date.parse('2026-12-02T10:00:00') } } }, F.ultimosMeses('2026-11', 3));
+  ok('leitor: selo do KM de nov abre o mês', hL.includes('href="#/km/resumo/2026-11"') && (hL.match(/fech-selo/g) || []).length === 1);
+
+  // Trava numa tela de admin do KM de novembro (com os fechamentos passados pelo teste, sem Firebase).
+  const raiz = document.createElement('div');
+  raiz.innerHTML = `<h1>KM</h1><p class="sub"><select id="selMes"><option>2026-11</option></select></p><nav class="abas"><a href="#">Resumo</a></nav>
+<p class="filtros-km"><select id="diaRotas"><option>todos</option></select></p><table><tr><td><input class="mot"><input type="checkbox" class="exc"></td></tr></table>
+<button id="salvarRotas">Salvar</button><button id="exportarTX">Exportar</button>`;
+  const todos = { km: { '2026-11': { em: Date.parse('2026-12-02T10:00:00'), por: 'admin@exemplo' } } };
+  await FT.aplicarTravaFechamento(raiz, { hash: '#/km/NORTE/2026-11', admin: true, rotear: () => {}, todos });
+  ok('trava: faixa FECHADO', !!raiz.querySelector('#travaFech') && raiz.querySelector('#travaFech').textContent.includes('FECHADO'));
+  ok('trava: salvar e edição desligados', raiz.querySelector('#salvarRotas').disabled && raiz.querySelector('input.mot').disabled && raiz.querySelector('input.exc').disabled);
+  ok('trava: mês, filtro e exportar continuam', !raiz.querySelector('#selMes').disabled && !raiz.querySelector('#diaRotas').disabled && !raiz.querySelector('#exportarTX').disabled);
+  ok('trava: Reabrir ativo', !raiz.querySelector('#reabrirFech').disabled);
+  const raiz2 = document.createElement('div'); raiz2.innerHTML = '<nav class="abas"></nav><button id="salvarRotas">Salvar</button>';
+  await FT.aplicarTravaFechamento(raiz2, { hash: '#/km/NORTE/2026-12', admin: true, rotear: () => {}, todos });
+  ok('mês aberto: sem trava', !raiz2.querySelector('#travaFech') && !raiz2.querySelector('#salvarRotas').disabled);
+  const raiz3 = document.createElement('div'); raiz3.innerHTML = '<nav class="abas"></nav><button id="x">Gravar</button>';
+  await FT.aplicarTravaFechamento(raiz3, { hash: '#/km/importar', admin: true, rotear: () => {}, todos });
+  ok('importar: só avisa os meses fechados', raiz3.querySelector('#travaFech')?.textContent.includes('nov/2026') && !raiz3.querySelector('#x').disabled);
+  const raiz4 = document.createElement('div'); raiz4.innerHTML = '<button id="x">Gravar</button>';
+  await FT.aplicarTravaFechamento(raiz4, { hash: '#/km/NORTE/2026-11', admin: false, rotear: () => {}, todos });
+  ok('leitor: nada muda', !raiz4.querySelector('#travaFech'));
+
+  const ver = new URLSearchParams(location.search).get('ver');
+  const tela = document.getElementById('tela');
+  if (ver === 'admin') tela.innerHTML = hA;
+  if (ver === 'leitor') tela.innerHTML = FT.paginaFechamentosLeitor({ km: todos.km, transportes: { '2026-10': { em: Date.parse('2026-11-06T10:00:00') }, '2026-11': { em: Date.parse('2026-12-03T10:00:00') } } }, F.ultimosMeses('2026-11', 6));
+  if (ver === 'trava') tela.append(raiz);
+} catch (e) { falhas++; $r.insertAdjacentHTML('beforeend', `<li>✕ ERRO ${e.message}<pre>${e.stack}</pre></li>`); }
+document.getElementById('fim').textContent = `${ok_} ok · ${falhas} falha(s)`;
+</script>

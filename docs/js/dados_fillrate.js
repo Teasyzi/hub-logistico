@@ -6,7 +6,8 @@
 //   fr_parametro/produtos          {mapa (JSON {DESCRIÇÃO: código}), manual (JSON, editados à mão), n, arquivo, atualizado} (admin)
 import { db, auth } from './firebase.js';
 import { collection, doc, getDoc, getDocs, query, where, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { UNIDADES_FR, calcularFR, calcularUnidadeFR, resumoMesFR, compactar, descompactar, agregadoPublicadoFR, lerAgregadoFR, chaveProduto } from './fillrate.js?v=20261130-4';
+import { garantirAberto } from './dados_fechamento.js?v=20261201-1';
+import { UNIDADES_FR, calcularFR, calcularUnidadeFR, resumoMesFR, compactar, descompactar, agregadoPublicadoFR, lerAgregadoFR, chaveProduto } from './fillrate.js?v=20261201-1';
 
 const refDados = (u, mes) => doc(db, 'fr_dados', `${u}_${mes}`);
 const refCadastro = () => doc(db, 'fr_parametro', 'produtos');
@@ -33,6 +34,7 @@ export async function gravarCodigoManualFR(prod, cod) {
 
 // O relatório é acumulado do mês: reimportar substitui o mês inteiro da revenda que o arquivo traz.
 export async function gravarFR(meses, arquivo) {
+  await garantirAberto('fillrate', Object.keys(meses));
   let n = 0;
   for (const [mes, us] of Object.entries(meses)) {
     for (const [u, x] of Object.entries(us)) {
@@ -71,6 +73,7 @@ export async function calcularFRMeses(meses) {
 }
 
 export async function publicarFR(mes) {
+  await garantirAberto('fillrate', mes);
   const r = await calcularFRAoVivo(mes), ag = agregadoPublicadoFR(r);
   for (const [u, placar] of Object.entries(ag)) {
     await setDoc(doc(db, 'fr_publicado', `${u}_${mes}`), { unidade: u, mes, placar: JSON.stringify(placar), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });

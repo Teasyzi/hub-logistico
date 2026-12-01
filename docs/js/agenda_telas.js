@@ -1,7 +1,7 @@
 // Agenda do admin: tela #/agenda e card no Painel principal (só admin).
-import { E, nomeMes } from './views.js?v=20261130-4';
-import { textoFreq, chaveFeito, chaveFech, chaveFolga, mesDe } from './agenda.js?v=20261130-4';
-import { lerAgenda, marcarAgenda } from './dados_agenda.js?v=20261130-4';
+import { E, nomeMes } from './views.js?v=20261201-1';
+import { textoFreq, chaveFeito, chaveFech, chaveFolga, mesDe } from './agenda.js?v=20261201-1';
+import { lerAgenda, marcarAgenda } from './dados_agenda.js?v=20261201-1';
 
 const ROTULO = { critico: 'CRÍTICO', atrasado: 'Atrasado', aguardando: 'Aguardando', hoje: 'Hoje', prazo: 'No prazo', ok: 'Em dia', livre: '–' };
 const fdBR = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;

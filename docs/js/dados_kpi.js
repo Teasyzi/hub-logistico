@@ -7,12 +7,13 @@
 // O que vale: digitado > metas de perdas > automático do Hub > KPI importado > (metas) mês anterior (efetivoKPI).
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { aplicarKPI, editarKPI, autoDoMesKPI, efetivoKPI } from './kpi.js?v=20261130-4';
-import { calcularAoVivo, calcularKMAoVivo } from './dados.js?v=20261130-4';
-import { calcularPerdasAoVivo } from './dados_perdas.js?v=20261130-4';
-import { calcularTXAoVivo } from './dados_transportes.js?v=20261130-4';
-import { calcularRetornoAoVivo } from './dados_retorno.js?v=20261130-4';
-import { calcularFRAoVivo } from './dados_fillrate.js?v=20261130-4';
+import { garantirAberto } from './dados_fechamento.js?v=20261201-1';
+import { aplicarKPI, editarKPI, autoDoMesKPI, efetivoKPI } from './kpi.js?v=20261201-1';
+import { calcularAoVivo, calcularKMAoVivo } from './dados.js?v=20261201-1';
+import { calcularPerdasAoVivo } from './dados_perdas.js?v=20261201-1';
+import { calcularTXAoVivo } from './dados_transportes.js?v=20261201-1';
+import { calcularRetornoAoVivo } from './dados_retorno.js?v=20261201-1';
+import { calcularFRAoVivo } from './dados_fillrate.js?v=20261201-1';
 
 const refDados = (mes) => doc(db, 'kpi_dados', mes);
 const refPub = (mes) => doc(db, 'kpi_publicado', mes);
@@ -38,6 +39,7 @@ async function gravarMes(mes, x) {
 
 // lido = lerArquivoKPI(...) → {mes: {n, mantidos}}.
 export async function gravarImportacaoKPI(lido) {
+  await garantirAberto('kpi', Object.keys(lido.meses || {}));
   const out = {};
   for (const [mes, es] of Object.entries(lido.meses || {})) {
     if (!es.length) continue;
@@ -48,6 +50,7 @@ export async function gravarImportacaoKPI(lido) {
   return out;
 }
 export async function gravarEdicoesKPI(mes, edicoes) {
+  await garantirAberto('kpi', mes);
   const r = editarKPI(await lerMesKPI(mes), edicoes);
   await gravarMes(mes, r);
   return r;
@@ -82,6 +85,7 @@ export async function atualizarAutomaticoKPI(mes) {
 // Publicar sempre recalcula o automático antes, para não publicar números velhos. Devolve as fontes que falharam
 // (os números delas ficam os últimos gravados).
 export async function publicarKPI(mes) {
+  await garantirAberto('kpi', mes);
   const { falhas } = await atualizarAutomaticoKPI(mes);
   const x = await lerEfetivoKPI(mes);
   await setDoc(refPub(mes), { mes, valores: JSON.stringify(x.valores), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });
