@@ -359,6 +359,54 @@ export function quadroCadastroTX(r) {
 ${r.unidades[u].semCadastro.map((m) => `<tr><td class="t">${E(m.nome)}</td><td>${fi(m.cargas)}</td><td class="t"><input type="text" data-u="${u}" data-ap="${E(m.nome)}" list="nomes_${u}"></td></tr>`).join('')}</tbody></table></div></div></section>`).join('');
 }
 
+// Todos os nomes do cadastro do 1x1 (Planilha1 importada + digitados), por unidade, para conferir e corrigir.
+// apelidos = {U: {NOME NO ARQUIVO: NOME COMPLETO}}. O campo vem com o nome salvo; apagar o campo ou marcar
+// "excluir" tira o nome do cadastro (o motorista volta a aparecer como "sem nome completo").
+export function quadroNomesTX(apelidos = {}) {
+  const us = Object.keys(UNIDADES_TX).filter((u) => Object.keys(apelidos[u] || {}).length);
+  if (!us.length) return '<p class="small">Ainda não há nomes cadastrados no 1x1.</p>';
+  return `<p class="filtros"><label>Procurar <input type="search" id="buscaNomes" placeholder="parte do nome"></label> <span class="small">${fi(us.reduce((a, u) => a + Object.keys(apelidos[u]).length, 0))} nomes</span></p>
+${us.map((u) => {
+    const l = Object.entries(apelidos[u]).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'));
+    return `<section class="bloco"><div class="faixa">${E(UNIDADES_TX[u])} <span class="badge">${fi(l.length)}</span></div><div class="corpo"><div class="tw scroll"><table class="tx-cad tx-nomes"><thead><tr><th class="t">Nome no arquivo</th><th class="t">Nome completo</th><th class="t">Excluir</th></tr></thead><tbody>
+${l.map(([ap, nome]) => `<tr data-busca="${E(`${ap} ${nome}`.toLowerCase())}"><td class="t">${E(ap)}</td><td class="t"><input type="text" data-u="${u}" data-ap="${E(ap)}" data-orig="${E(nome)}" value="${E(nome)}" aria-label="Nome completo de ${E(ap)}"></td><td class="t"><label class="chk"><input type="checkbox" class="apagar" data-u="${u}" data-ap="${E(ap)}"> excluir</label></td></tr>`).join('')}</tbody></table></div></div></section>`;
+  }).join('')}
+<p><button class="btn" id="salvarNomes" type="button" disabled>Salvar alterações</button> <span id="msgNomes" class="small"></span></p>`;
+}
+// Liga a busca e o "Salvar alterações" do quadroNomesTX. salvar(alterar, apagar) grava; depois() redesenha.
+export function ligarNomesTX(raiz, { salvar, depois, erro }) {
+  const b = raiz.querySelector('#salvarNomes'), msg = raiz.querySelector('#msgNomes'), busca = raiz.querySelector('#buscaNomes');
+  if (!b) return;
+  const mudancas = () => {
+    const alterar = {}, apagar = {};
+    for (const i of raiz.querySelectorAll('table.tx-nomes input[data-orig]')) {
+      const v = i.value.trim().toUpperCase(), del = i.closest('tr').querySelector('input.apagar').checked;
+      if (del || !v) (apagar[i.dataset.u] ??= []).push(i.dataset.ap);
+      else if (v !== i.dataset.orig) (alterar[i.dataset.u] ??= {})[i.dataset.ap] = v;
+    }
+    return { alterar, apagar, n: Object.values(alterar).reduce((a, m) => a + Object.keys(m).length, 0), nDel: Object.values(apagar).reduce((a, l) => a + l.length, 0) };
+  };
+  const atualizar = () => {
+    for (const i of raiz.querySelectorAll('table.tx-nomes input[data-orig]')) {
+      const tr = i.closest('tr'), del = tr.querySelector('input.apagar').checked;
+      i.classList.toggle('alt', !del && i.value.trim().toUpperCase() !== i.dataset.orig);
+      tr.classList.toggle('exc', del || !i.value.trim());
+    }
+    const { n, nDel } = mudancas();
+    b.disabled = !(n + nDel);
+    msg.textContent = n + nDel ? [n && `${n} nome(s) alterado(s)`, nDel && `${nDel} para excluir`].filter(Boolean).join(' · ') : '';
+  };
+  raiz.querySelectorAll('table.tx-nomes input').forEach((i) => { i.oninput = atualizar; i.onchange = atualizar; });
+  if (busca) busca.oninput = () => { const t = busca.value.trim().toLowerCase(); raiz.querySelectorAll('table.tx-nomes tbody tr').forEach((tr) => { tr.hidden = !!t && !tr.dataset.busca.includes(t); }); };
+  b.onclick = async () => {
+    const { alterar, apagar, n, nDel } = mudancas();
+    if (nDel && !await confirmarNaTela(b, `Excluir ${nDel} nome(s) do cadastro? Esses motoristas voltam a aparecer como "sem nome completo" até você digitar de novo.`)) return;
+    b.disabled = true; msg.textContent = 'salvando…';
+    try { await salvar(alterar, apagar); await depois(); const m = raiz.querySelector('#msgNomes'); if (m) m.innerHTML = `<span class="st ok">✓ ${[n && `${n} alterado(s)`, nDel && `${nDel} excluído(s)`].filter(Boolean).join(' · ')}</span>`; }
+    catch (e) { msg.innerHTML = erro(e); b.disabled = false; }
+  };
+}
+
 async function telaImportar(ctx, mes) {
   const topo = await topoTX(ctx, 'importar', mes, 'Importar arquivos', false);
   ctx.html(`${topo}<p class="sub">CB Norte e CB Sul: a planilha "MONTAGEM DAS CARGAS" de cada unidade (abas diárias, colunas Ajudantes e Cubagem; só entram as ROTAS DO DIA). DL Barreiras: "TRANSPORTE 1X1 E 1X2". DL Juazeiro: a ESCALA de motoristas e auxiliares. A unidade é reconhecida pelo arquivo.
@@ -367,6 +415,7 @@ Para os nomes completos dos motoristas, importe também a planilha antiga do 1x1
 <div class="drop" id="drop"><p>Arraste os arquivos aqui ou selecione</p><input type="file" id="arqs" multiple accept=".xls,.xlsx,.xlsm"></div><div id="res"></div>
 <p class="small">Reimportar substitui os dias que o arquivo traz. Os ajustes feitos à mão (ajudantes, possível, observação) ficam guardados por carga e continuam valendo.</p>
 <h2 id="cadastro">Motoristas sem nome completo em ${nomeMes(mes)}</h2><div id="cad"><p class="small">Carregando…</p></div>
+<h2 id="nomes">Nomes cadastrados no 1x1</h2><p class="small">Todos os nomes salvos (da Planilha1 importada e os digitados acima), de todos os meses. Corrija o nome completo ou marque excluir e clique em Salvar alterações. Os nomes que vêm do cadastro de motoristas do KM não aparecem aqui: esses se corrigem no KM.</p><div id="listaNomes"><p class="small">Carregando…</p></div>
 <h2>Últimas importações do 1x1</h2><div id="hist">${historico(await D.ultimasImportacoes('transportes'))}</div>`);
   const desenharCadastro = async () => {
     const r = await T.calcularTXAoVivo(mes);
@@ -380,12 +429,18 @@ ${Object.values(r.unidades).some((d) => d.semCadastro?.length) ? '<p><button cla
         const novos = {};
         for (const i of document.querySelectorAll('#cad input[data-ap]')) if (i.value.trim()) (novos[i.dataset.u] ??= {})[i.dataset.ap] = i.value.trim().toUpperCase();
         const n = await T.gravarCadastroTX(novos);
-        await desenharCadastro();
+        await desenharCadastro(); desenharNomes().catch(() => {});
         document.getElementById('msgCad') && (document.getElementById('msgCad').innerHTML = `<span class="st ok">✓ ${fi(n)} nome(s) salvo(s)</span>`);
       } catch (e) { document.getElementById('msgCad').innerHTML = ctx.erro(e); b.disabled = false; }
     };
   };
   desenharCadastro().catch((e) => { document.getElementById('cad').innerHTML = ctx.erro(e); });
+  const desenharNomes = async () => {
+    const box = document.getElementById('listaNomes');
+    box.innerHTML = quadroNomesTX(await T.lerCadastroTX());
+    ligarNomesTX(box, { salvar: T.editarCadastroTX, depois: async () => { await desenharNomes(); await desenharCadastro(); }, erro: ctx.erro });
+  };
+  desenharNomes().catch((e) => { document.getElementById('listaNomes').innerHTML = ctx.erro(e); });
   const processar = async (files) => {
     const mesArq = document.getElementById('mesArq').value;
     let rows = '', ultimo = mesArq, abaUlt = ABA_PADRAO;
@@ -411,7 +466,7 @@ ${Object.values(r.unidades).some((d) => d.semCadastro?.length) ? '<p><button cla
     }
     document.getElementById('res').innerHTML = `<h2>Resultado</h2><div class="tw"><table><thead><tr><th class="t">Arquivo</th><th class="t">Tipo</th><th class="t">Unidade</th><th class="t">Dias</th><th>Cargas</th><th>Fora</th><th>Sem ajudantes / cubagem</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div><p><a class="btn" href="#/transportes/${abaUlt}/${ultimo}">Conferir rascunho</a></p>`;
     document.getElementById('hist').innerHTML = historico(await D.ultimasImportacoes('transportes'));
-    desenharCadastro().catch(() => {});
+    desenharCadastro().catch(() => {}); desenharNomes().catch(() => {});
   };
   const drop = document.getElementById('drop');
   document.getElementById('arqs').onchange = (e) => processar(e.target.files);

@@ -55,6 +55,15 @@ export async function gravarCadastroTX(novos) {
   await setDoc(refCadastro(), { apelidos, atualizado: serverTimestamp() });
   return Object.values(novos).reduce((a, m) => a + Object.keys(m).length, 0);
 }
+// Edição da lista de nomes: alterar = {U: {NOME NO ARQUIVO: NOME COMPLETO}}; apagar = {U: [NOME NO ARQUIVO]}.
+export async function editarCadastroTX(alterar = {}, apagar = {}) {
+  const atual = await lerCadastroTX(), apelidos = Object.fromEntries(Object.entries(atual).map(([u, m]) => [u, { ...m }]));
+  let n = 0;
+  for (const [u, m] of Object.entries(alterar)) for (const [ap, nome] of Object.entries(m)) { (apelidos[u] ??= {})[ap] = nome; n++; }
+  for (const [u, l] of Object.entries(apagar)) for (const ap of l) if (apelidos[u] && ap in apelidos[u]) { delete apelidos[u][ap]; n++; }
+  await setDoc(refCadastro(), { apelidos, atualizado: serverTimestamp() });
+  return n;
+}
 export const buscaNomesTX = (kmPar, apelidos) => buscaIdaVoltaKM({ ...kmPar, apelidos: { ...(kmPar?.apelidos || {}), ...(apelidos || {}) },
   cadastro: [...(kmPar?.cadastro || []), ...Object.values(apelidos || {})] }).resolver;
 export async function lerNomesTX(mes) {

@@ -173,6 +173,7 @@ svg .ret-barra{fill:var(--s1)}svg .ret-barra.canc{fill:var(--axis)}.ret-grafico{
 .legenda i.tx-pend{background:var(--pv);border:1px solid var(--border)}.legenda i.tx-fora{background:var(--bad)}
 .tx-cargas td input.alt{border:2px solid var(--brand);font-weight:700}.tx-cargas td .orig{display:block;font-size:10.5px;color:var(--ink2);text-align:right;white-space:nowrap}
 .tx-cargas td input.km-tx{width:64px;text-align:right}.km-rotas td input.km-mescla{width:72px;text-align:right}.km-rotas td input.km-mescla.alt{border:2px solid var(--brand);font-weight:700}.tx-cargas .tx-desfazer{padding:2px 8px;font-size:11.5px}.tx-mescla{margin:6px 0}
+.tx-cargas .tx-desjuntar,.tx-cargas .tx-rejuntar{padding:2px 8px;font-size:11.5px}.tx-nomes td input.alt{border:2px solid var(--brand);font-weight:700}.tx-nomes tr.exc td{color:var(--muted)}.tx-nomes tr.exc td:first-child{text-decoration:line-through}
 .filtros-tx{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:4px 0 10px}.filtros-tx label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.2px;color:var(--ink2)}
 .filtros-tx select,.filtros-tx input{margin-left:4px;text-transform:none;font-weight:400}.filtros-tx input[type=text]{min-width:180px}
 .tx-resumo{max-width:1100px}.tx-resumo td,.tx-resumo th{padding:9px 12px}.tx-cad input[type=text]{min-width:320px;text-align:left}/* 1x1: "Por motorista" com a mesma altura do "Por dia" ao lado e barra de rolagem para os demais motoristas */

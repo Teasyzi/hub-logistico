@@ -42,6 +42,15 @@ const salvar = async (u, m, k, v) => {
 };
 const desenhar = async () => {
   const pagina = q.get('pagina') || 'resumo', y = window.scrollY;
+  // ?pagina=nomes: lista de nomes cadastrados (edição em memória; com ?sintetico=1 usa nomes inventados).
+  if (pagina === 'nomes') {
+    if (q.get('sintetico') && !Object.keys(cadastro).length) Object.assign(cadastro, { NORTE: { ZE: 'JOSE DA SILVA', TONHO: 'ANTONIO ERRADO' }, SUL: { LUCAS: 'LUCAS PEREIRA' } });
+    const box = document.getElementById('app');
+    box.innerHTML = `<h1>Nomes cadastrados (prévia)</h1>${T.quadroNomesTX(cadastro)}`;
+    T.ligarNomesTX(box, { salvar: async (alt, del) => { for (const [u, m] of Object.entries(alt)) Object.assign(cadastro[u] ??= {}, m); for (const [u, l] of Object.entries(del)) for (const ap of l) delete cadastro[u][ap]; },
+      depois: desenhar, erro: (e) => `<span class="st no">${e.message}</span>` });
+    window.pronto = true; return;
+  }
   const res = X.calcularTX({ mes, cargas, ajustes, nomes, vinculoKM });
   // Leitor: o mesmo JSON que vai para a publicação.
   const pub = admin ? res : JSON.parse(JSON.stringify({ unidades: X.agregadoPublicadoTX(res) }));
