@@ -2,16 +2,16 @@
 // Importar de cada acompanhamento e diz para quais acompanhamentos ele vai, com unidade, período e avisos.
 // Nada é gravado aqui: cada destino guarda em 'lido' o que o leitor leu, e central_gravar.js grava.
 import { detectar, ehListagemHTML, lerKMsTXT, lerKMsHTML, lerRotasMontagemKM, lerPlanejamentoKM, mesDoNomeKM, lerResumo, lerVenda, lerRetorno,
-  lerMontagemLegada, lerReprogLegada } from './importar.js?v=20261203-1';
-import { lerArquivoTX } from './transportes.js?v=20261203-1';
-import { lerArquivoFR } from './fillrate.js?v=20261203-1';
-import { lerArquivoGV } from './gestao.js?v=20261203-1';
-import { lerArquivoKPI } from './kpi.js?v=20261203-1';
-import { lerPlanilhaPerdas } from './perdas.js?v=20261203-1';
-import { lerArquivoRetorno } from './retorno.js?v=20261203-1';
-import { ehTxtRP, lerTxtRP, lerPlanilhaRP } from './reprog.js?v=20261203-1';
-import { lerListaDiaria } from './montadores.js?v=20261203-1';
-import { ehConsultaCargas, lerConsultaCargas } from './cargas.js?v=20261203-1';
+  lerMontagemLegada, lerReprogLegada } from './importar.js?v=20261203-2';
+import { lerArquivoTX } from './transportes.js?v=20261203-2';
+import { lerArquivoFR } from './fillrate.js?v=20261203-2';
+import { lerArquivoGV } from './gestao.js?v=20261203-2';
+import { lerArquivoKPI } from './kpi.js?v=20261203-2';
+import { lerPlanilhaPerdas } from './perdas.js?v=20261203-2';
+import { lerArquivoRetorno } from './retorno.js?v=20261203-2';
+import { ehTxtRP, lerTxtRP, lerPlanilhaRP } from './reprog.js?v=20261203-2';
+import { lerListaDiaria } from './montadores.js?v=20261203-2';
+import { ehConsultaCargas, lerConsultaCargas } from './cargas.js?v=20261203-2';
 
 export const ACOMPANHAMENTOS = {
   montagem: { nome: 'Montagem de Cargas', link: '#/montagem/importar', conferir: '#/montagem/resumo' },

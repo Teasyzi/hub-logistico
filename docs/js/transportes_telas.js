@@ -1,11 +1,11 @@
 // Telas do Transportes 1x1: RESUMO (como a aba da planilha) e uma aba por unidade (indicador, por dia, por motorista e
 // a lista de cargas, que o leitor vê só para consulta e o admin confere e edita). ⚙ Particularidades: lista para os
 // supervisores, com o possível editável. As funções pagina* são puras (dados → HTML) e servem à prévia local.
-import { E, fi, fd, fp, fdata, nomeMes, seletorMes, mesesAdmin, avisoPublicacao, confirmarNaTela } from './views.js?v=20261203-1';
-import { UNIDADES_TX, DAS_TX, META_CUB_TX, FAIXA_ABONO_TX, lerArquivoTX, textoForaTX, resumoTX } from './transportes.js?v=20261203-1';
-import * as T from './dados_transportes.js?v=20261203-1';
-import { baixarTransportes } from './exportar_transportes.js?v=20261203-1';
-import * as D from './dados.js?v=20261203-1';
+import { E, fi, fd, fp, fdata, nomeMes, seletorMes, mesesAdmin, avisoPublicacao, confirmarNaTela } from './views.js?v=20261203-2';
+import { UNIDADES_TX, DAS_TX, META_CUB_TX, FAIXA_ABONO_TX, lerArquivoTX, textoForaTX, resumoTX } from './transportes.js?v=20261203-2';
+import * as T from './dados_transportes.js?v=20261203-2';
+import { baixarTransportes } from './exportar_transportes.js?v=20261203-2';
+import * as D from './dados.js?v=20261203-2';
 
 const ABA_PADRAO = 'resumo';
 const f2 = (x) => fd(x, 2);
@@ -365,10 +365,11 @@ ${r.unidades[u].semCadastro.map((m) => `<tr><td class="t">${E(m.nome)}</td><td>$
 export function quadroNomesTX(apelidos = {}) {
   const us = Object.keys(UNIDADES_TX).filter((u) => Object.keys(apelidos[u] || {}).length);
   if (!us.length) return '<p class="small">Ainda não há nomes cadastrados no 1x1.</p>';
-  return `<p class="filtros"><label>Procurar <input type="search" id="buscaNomes" placeholder="parte do nome"></label> <span class="small">${fi(us.reduce((a, u) => a + Object.keys(apelidos[u]).length, 0))} nomes</span></p>
-${us.map((u) => {
+  // Uma unidade por vez (seletor) e a tabela numa caixa com rolagem; as outras ficam escondidas e guardam o que foi digitado.
+  return `<p class="filtros"><label>Unidade <select id="unidNomes">${us.map((u) => `<option value="${u}">${E(UNIDADES_TX[u])} (${fi(Object.keys(apelidos[u]).length)})</option>`).join('')}</select></label> <label>Procurar <input type="search" id="buscaNomes" placeholder="parte do nome"></label></p>
+${us.map((u, k) => {
     const l = Object.entries(apelidos[u]).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'));
-    return `<section class="bloco"><div class="faixa">${E(UNIDADES_TX[u])} <span class="badge">${fi(l.length)}</span></div><div class="corpo"><div class="tw scroll"><table class="tx-cad tx-nomes"><thead><tr><th class="t">Nome no arquivo</th><th class="t">Nome completo</th><th class="t">Excluir</th></tr></thead><tbody>
+    return `<section class="bloco tx-nomes-u" data-u="${u}"${k ? ' hidden' : ''}><div class="faixa">${E(UNIDADES_TX[u])} <span class="badge">${fi(l.length)}</span></div><div class="corpo"><div class="tw tx-nomes-box"><table class="tx-cad tx-nomes"><thead><tr><th class="t">Nome no arquivo</th><th class="t">Nome completo</th><th class="t">Excluir</th></tr></thead><tbody>
 ${l.map(([ap, nome]) => `<tr data-busca="${E(`${ap} ${nome}`.toLowerCase())}"><td class="t">${E(ap)}</td><td class="t"><input type="text" data-u="${u}" data-ap="${E(ap)}" data-orig="${E(nome)}" value="${E(nome)}" aria-label="Nome completo de ${E(ap)}"></td><td class="t"><label class="chk"><input type="checkbox" class="apagar" data-u="${u}" data-ap="${E(ap)}"> excluir</label></td></tr>`).join('')}</tbody></table></div></div></section>`;
   }).join('')}
 <p><button class="btn" id="salvarNomes" type="button" disabled>Salvar alterações</button> <span id="msgNomes" class="small"></span></p>`;
@@ -397,6 +398,12 @@ export function ligarNomesTX(raiz, { salvar, depois, erro }) {
     msg.textContent = n + nDel ? [n && `${n} nome(s) alterado(s)`, nDel && `${nDel} para excluir`].filter(Boolean).join(' · ') : '';
   };
   raiz.querySelectorAll('table.tx-nomes input').forEach((i) => { i.oninput = atualizar; i.onchange = atualizar; });
+  const sel = raiz.querySelector('#unidNomes');
+  if (sel) {
+    const mostrar = () => { raiz.querySelectorAll('section.tx-nomes-u').forEach((s) => { s.hidden = s.dataset.u !== sel.value; }); try { sessionStorage.setItem('txNomesUnid', sel.value); } catch { /* sem armazenamento */ } };
+    try { const v = sessionStorage.getItem('txNomesUnid'); if (v && [...sel.options].some((o) => o.value === v)) sel.value = v; } catch { /* sem armazenamento */ }
+    sel.onchange = mostrar; mostrar();
+  }
   if (busca) busca.oninput = () => { const t = busca.value.trim().toLowerCase(); raiz.querySelectorAll('table.tx-nomes tbody tr').forEach((tr) => { tr.hidden = !!t && !tr.dataset.busca.includes(t); }); };
   b.onclick = async () => {
     const { alterar, apagar, n, nDel } = mudancas();
