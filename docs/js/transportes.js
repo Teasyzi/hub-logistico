@@ -9,7 +9,7 @@
 export const UNIDADES_TX = { NORTE: 'CB Norte', SUL: 'CB Sul', CBAR: 'DL Barreiras', CCRT: 'DL Juazeiro' };
 export const DAS_TX = ['NORTE', 'SUL'];
 export const DLS_TX = ['CBAR', 'CCRT'];
-import { aplicarMesclasTX, aplicarKMNaCargaTX, LIMITE_KM_MESCLA } from './rotas_ns.js?v=20261203-3';
+import { aplicarMesclasTX, aplicarKMNaCargaTX, LIMITE_KM_MESCLA } from './rotas_ns.js?v=20261203-4';
 export const META_CUB_TX = { NORTE: 450, SUL: 450, CBAR: 400, CCRT: 400 };
 export const TOLERANCIA_TX = 1.05;
 export const FAIXA_ABONO_TX = 20;
@@ -254,7 +254,9 @@ export function calcularTX({ mes, cargas = [], ajustes = {}, nomes = {}, vinculo
       .map((c0) => {
         const c = aplicarKMNaCargaTX(c0, vinculoKM);
         const x = calcularCargaTX(c, aj[c.chave], meta);
-        const r = c.motorista && resolver && !semCadastroNecessarioTX(c.motorista) ? resolver(c.motorista) : null;
+        // Nome genérico (FRETE, EXTRA, DIARISTA…) também passa pelo cadastro: se o admin cadastrou (ex.: FRETE → DIARISTA),
+        // vale o nome cadastrado; sem cadastro, fica o do arquivo e não conta como "sem nome completo".
+        const r = c.motorista && resolver ? resolver(c.motorista) : null;
         x.motoristaArquivo = c.motoristaFonte ?? c.motorista ?? '';
         x.motorista = r?.cadastrado ? r.nome : texto(c.motorista).toUpperCase();
         x.semCadastro = !!(resolver && c.motorista && !semCadastroNecessarioTX(c.motorista) && !r?.cadastrado);

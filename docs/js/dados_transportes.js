@@ -7,11 +7,11 @@
 //   meta/publicacoes_transp           {meses:[...]}
 import { db, auth } from './firebase.js';
 import { collection, doc, getDoc, getDocs, query, where, setDoc, updateDoc, deleteField, FieldPath, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { garantirAberto } from './dados_fechamento.js?v=20261203-3';
-import { UNIDADES_TX, calcularTX, agregadoPublicadoTX } from './transportes.js?v=20261203-3';
-import { buscaIdaVoltaKM } from './km.js?v=20261203-3';
-import { lerParametrosKM } from './dados.js?v=20261203-3';
-import { lerVinculoKM } from './dados_rotas_ns.js?v=20261203-3';
+import { garantirAberto } from './dados_fechamento.js?v=20261203-4';
+import { UNIDADES_TX, calcularTX, agregadoPublicadoTX } from './transportes.js?v=20261203-4';
+import { buscaIdaVoltaKM } from './km.js?v=20261203-4';
+import { lerParametrosKM } from './dados.js?v=20261203-4';
+import { lerVinculoKM } from './dados_rotas_ns.js?v=20261203-4';
 
 const refAjuste = (u, mes) => doc(db, 'transp_ajuste', `${u}_${mes}`);
 

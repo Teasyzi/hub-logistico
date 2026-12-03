@@ -7,9 +7,9 @@
 //   meta/publicacoes_perdas         {meses:[...]}
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { garantirAberto } from './dados_fechamento.js?v=20261203-3';
-import { calcularPerdas, agregadoPublicadoPerdas, DLS_PERDAS } from './perdas.js?v=20261203-3';
-import { calcularAoVivo } from './dados.js?v=20261203-3';
+import { garantirAberto } from './dados_fechamento.js?v=20261203-4';
+import { calcularPerdas, agregadoPublicadoPerdas, DLS_PERDAS } from './perdas.js?v=20261203-4';
+import { calcularAoVivo } from './dados.js?v=20261203-4';
 
 const refDados = (dl, mes) => doc(db, 'perdas_dados', `${dl}_${mes}`);
 const refPar = (id) => doc(db, 'perdas_parametro', id);
