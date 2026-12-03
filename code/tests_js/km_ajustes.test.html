@@ -12,7 +12,7 @@ const $r = document.getElementById('r');
 let ok_ = 0, falhas = 0;
 const ok = (nome, cond) => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}</li>`); };
 try {
-  const K = await import('../../docs/js/km.js?v=20261203-2');
+  const K = await import('../../docs/js/km.js?v=20261203-3');
   const rota = (o) => ({ unidade: 'CBAR', data: '2026-11-10', carga: 'AC001', placa: '', motorista: 'FULANO A', km: 100, area: 'ROTA A', ...o });
   const chave = (r) => K.chaveRotaKM(r);
 

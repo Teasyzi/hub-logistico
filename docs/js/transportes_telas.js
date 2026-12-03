@@ -1,11 +1,12 @@
 // Telas do Transportes 1x1: RESUMO (como a aba da planilha) e uma aba por unidade (indicador, por dia, por motorista e
 // a lista de cargas, que o leitor vê só para consulta e o admin confere e edita). ⚙ Particularidades: lista para os
 // supervisores, com o possível editável. As funções pagina* são puras (dados → HTML) e servem à prévia local.
-import { E, fi, fd, fp, fdata, nomeMes, seletorMes, mesesAdmin, avisoPublicacao, confirmarNaTela } from './views.js?v=20261203-2';
-import { UNIDADES_TX, DAS_TX, META_CUB_TX, FAIXA_ABONO_TX, lerArquivoTX, textoForaTX, resumoTX } from './transportes.js?v=20261203-2';
-import * as T from './dados_transportes.js?v=20261203-2';
-import { baixarTransportes } from './exportar_transportes.js?v=20261203-2';
-import * as D from './dados.js?v=20261203-2';
+import { E, fi, fd, fp, fdata, nomeMes, seletorMes, mesesAdmin, avisoPublicacao, confirmarNaTela } from './views.js?v=20261203-3';
+import { UNIDADES_TX, DAS_TX, META_CUB_TX, FAIXA_ABONO_TX, lerArquivoTX, textoForaTX, resumoTX } from './transportes.js?v=20261203-3';
+import * as T from './dados_transportes.js?v=20261203-3';
+import { baixarTransportes } from './exportar_transportes.js?v=20261203-3';
+import * as D from './dados.js?v=20261203-3';
+import { baixarParticularidades } from './exportar_particularidades.js?v=20261203-3';
 
 const ABA_PADRAO = 'resumo';
 const f2 = (x) => fd(x, 2);
@@ -175,22 +176,12 @@ export function paginaParticularidadesTX(r, { mes, topo }) {
       : '<p class="small">Nenhuma carga acima do possível.</p>'}</div></section>`;
   };
   return `${topo}<p class="sub">Cargas que saíram com mais ajudantes que o possível (regra da cubagem + abono automático). Mande a lista aos supervisores; com o motivo de cada carga, digite o novo possível nas que forem abonadas (ficam em vermelho-escuro e passam a contar com o possível editado). A lista só informa: sem a edição, o indicador não muda.</p>
-<p><button class="btn" id="baixarPart" ${total ? '' : 'disabled'}>Baixar particularidades (.xlsx)</button> <span class="small">${fi(total)} carga(s) em ${nomeMes(mes)} · uma aba por unidade, com a coluna de motivo em branco para o supervisor</span></p>
+<p><button class="btn" id="baixarPart" ${total ? '' : 'disabled'}>Baixar particularidades (.xlsx)</button> <span class="small">${fi(total)} carga(s) em ${nomeMes(mes)} · igual à planilha PARTICULARIDADES: uma aba por unidade, com a observação para o supervisor</span></p>
 ${legendaCargas()}<div class="pes-dls">${Object.keys(UNIDADES_TX).map(bloco).join('')}</div>`;
 }
 
-export function exportarParticularidadesTX(r, mes) {
-  const por = doMesComExcesso(r), wb = XLSX.utils.book_new();
-  for (const [u, l] of Object.entries(por)) {
-    const da = ehDA(u);
-    const cab = ['DATA', ...(da ? ['DESCRIÇÃO DA ROTA', 'PLACA'] : ['TRANSPORTE']), 'MOTORISTA', 'CUBAGEM', 'AJUDANTES', 'POSSÍVEIS +5%', 'POSSÍVEL EDITADO', 'MOTIVO / OBSERVAÇÃO'];
-    const linhas = l.map((c) => [fdata(c.data), ...(da ? [c.rota, c.placa] : [c.transporte]), c.motorista, c.cub, c.aj, c.possAuto, c.possManual ? c.poss : null, c.obs || null]);
-    const ws = XLSX.utils.aoa_to_sheet([[`${UNIDADES_TX[u].toUpperCase()} · META 1X1 ${META_CUB_TX[u]} CUBOS · ${nomeMes(mes).toUpperCase()}`], cab, ...linhas]);
-    ws['!cols'] = cab.map((h) => ({ wch: /ROTA|MOTORISTA|MOTIVO/.test(h) ? 34 : 14 }));
-    XLSX.utils.book_append_sheet(wb, ws, UNIDADES_TX[u].toUpperCase());
-  }
-  XLSX.writeFile(wb, `Particularidades 1x1 - ${nomeMes(mes).replace('/', ' ')}.xlsx`);
-}
+// Igual à planilha oficial "NN - PARTICULARIDADES" (exportar_particularidades.js).
+export const exportarParticularidadesTX = (r, mes) => baixarParticularidades(doMesComExcesso(r), mes);
 
 // ---------------------------------------------------------------- comportamento (edição e filtros)
 const lerNum = (s) => { const t = String(s).trim(); if (!t) return null; const x = Number(t.replace(/\./g, '').replace(',', '.')); if (!Number.isFinite(x)) throw new Error(`Número inválido: ${t}`); return x; };

@@ -1,6 +1,6 @@
 // Cálculo puro do acompanhamento KM planejado × realizado.
-import { diasDoMes } from './calc.js?v=20261203-2';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261203-2';
+import { diasDoMes } from './calc.js?v=20261203-3';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261203-3';
 
 export const UNIDADES_KM = {
   NORTE: { nome: 'CB Norte', local: 'MATRIZ', cor: 1 },

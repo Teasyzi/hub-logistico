@@ -19,8 +19,8 @@ const arqTxt = (t, name) => ({ name, arrayBuffer: async () => new TextEncoder().
 const livro = (abas) => { const wb = XLSX.utils.book_new(); for (const [n, aoa] of abas) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), n); return wb; };
 const J = (x) => JSON.stringify(x);
 try {
-  const C = await import('../../docs/js/central.js?v=20261203-2');
-  const I = await import('../../docs/js/importar.js?v=20261203-2');
+  const C = await import('../../docs/js/central.js?v=20261203-3');
+  const I = await import('../../docs/js/importar.js?v=20261203-3');
   const mes = '2026-11', op = { mes, hoje: '2026-11-30' };
 
   // 1) Montagem das Cargas CB Norte: aba "03", cabeçalho na linha 4, KM na col. I (índice 8); uma seção de recarga.
@@ -94,7 +94,7 @@ try {
   ok('Todo destino sem erro traz o lido (Montagem, 1x1)', lote.every((x) => x.destinos.every((d) => d.erro || d.lido != null)), J(lote.map((x) => x.destinos.map((d) => [d.ac, d.lido != null]))));
 
   // 11) Toda combinação tipo > acompanhamento que a análise pode gerar tem gravação em central_gravar.js.
-  const src = await (await fetch('../../docs/js/central_gravar.js?v=20261203-2')).text();
+  const src = await (await fetch('../../docs/js/central_gravar.js?v=20261203-3')).text();
   const combos = ['montagem_da>km', 'montagem_da>transportes', 'resumo_dl>montagem', 'resumo_dl>km', 'escala_dl>transportes', 'venda_dl>montagem', 'retorno_dl>montagem',
     'montagem_planilha>montagem', 'reprog_dl_planilha>montagem', 'reprog_base>reprog', 'reprog_diaadia>reprog', 'vdpdr007>reprog', 'cargas>cargas', 'insuficiencia>fillrate',
     'retorno_bi>retorno', 'perdas_dl>perdas', 'perdas_dl>gestao', 'produtos>perdas', 'produtos>fillrate', 'kpi_mes>kpi', 'kpi_mes>gestao', 'metas_perdas>kpi', 'abastecimentos>km'];
@@ -102,7 +102,7 @@ try {
   ok('Gravação cobre todas as combinações (Montadores à parte)', !faltam.length && /montadores_lista/.test(src), faltam.join(', '));
 
   // 12) Ordem: BASE do REPROG antes do TXT; planilha da Montagem antes da Reprogramação; Montadores por último.
-  const G = await import('../../docs/js/central_gravar.js?v=20261203-2');
+  const G = await import('../../docs/js/central_gravar.js?v=20261203-3');
   ok('Ordem de gravação', G.prioridade('reprog_base') < G.prioridade('vdpdr007') && G.prioridade('montagem_planilha') < G.prioridade('reprog_dl_planilha')
     && G.prioridade('reprog_dl_planilha') < G.prioridade('resumo_dl') && G.prioridade('montadores_lista') > G.prioridade('kpi_mes'));
 
@@ -120,7 +120,7 @@ document.getElementById('fim').textContent = `${ok_} ok, ${falhas} falha(s)`;
 // Arquivos reais (opcional, não versionados): ?reais=/amostras/a.xlsx|/amostras/b.txt&mes=2026-11
 const q = new URLSearchParams(location.search);
 if (q.get('reais')) {
-  const C = await import('../../docs/js/central.js?v=20261203-2');
+  const C = await import('../../docs/js/central.js?v=20261203-3');
   const urls = q.get('reais').split('|').filter(Boolean), out = [];
   for (const u of urls) {
     const r = await fetch(u);
