@@ -1,11 +1,11 @@
 // Telas do Transportes 1x1: RESUMO (como a aba da planilha) e uma aba por unidade (indicador, por dia, por motorista e
 // a lista de cargas, que o leitor vê só para consulta e o admin confere e edita). ⚙ Particularidades: lista para os
 // supervisores, com o possível editável. As funções pagina* são puras (dados → HTML) e servem à prévia local.
-import { E, fi, fd, fp, fdata, nomeMes, seletorMes, mesesAdmin, avisoPublicacao, confirmarNaTela } from './views.js?v=20261201-5';
-import { UNIDADES_TX, DAS_TX, META_CUB_TX, FAIXA_ABONO_TX, lerArquivoTX, textoForaTX, resumoTX } from './transportes.js?v=20261201-5';
-import * as T from './dados_transportes.js?v=20261201-5';
-import { baixarTransportes } from './exportar_transportes.js?v=20261201-5';
-import * as D from './dados.js?v=20261201-5';
+import { E, fi, fd, fp, fdata, nomeMes, seletorMes, mesesAdmin, avisoPublicacao, confirmarNaTela } from './views.js?v=20261203-1';
+import { UNIDADES_TX, DAS_TX, META_CUB_TX, FAIXA_ABONO_TX, lerArquivoTX, textoForaTX, resumoTX } from './transportes.js?v=20261203-1';
+import * as T from './dados_transportes.js?v=20261203-1';
+import { baixarTransportes } from './exportar_transportes.js?v=20261203-1';
+import * as D from './dados.js?v=20261203-1';
 
 const ABA_PADRAO = 'resumo';
 const f2 = (x) => fd(x, 2);
@@ -81,6 +81,8 @@ function situacao(c) {
   if (c.fora === 'mesclada' && c.mescladaEm) t.push('<span class="small">cubagem somada na linha da rota mesclada</span>');
   if (c.partes) t.push(`<span class="tag" title="${E(c.partes.map((p) => `linha ${p.linha}: ${p.rota} (${fcub(p.cub)})`).join(' + '))}">${c.partes.length} linhas ${c.mesclaManual ? 'mescladas' : 'juntadas'}</span>`);
   if (c.mesclaManual && !c.fora) t.push(`<button class="btn sec tx-desfazer" type="button" data-u="${E(c.unidade)}" data-k="${E(c.chave)}" title="Separa de novo as linhas que você mesclou nesta carga.">desfazer mescla</button>`);
+  if (c.juntaAuto && !c.fora) t.push(`<button class="btn sec tx-desjuntar" type="button" data-u="${E(c.unidade)}" data-k="${E(c.chave)}" title="Junção automática: mesmo motorista no dia, rota parecida e a outra linha sem ajudantes. Desfazer separa as linhas (no KM também).">desfazer junção</button>`);
+  if (c.naoJuntar && !c.fora) t.push(`<span class="tag" title="Você desfez a junção automática desta carga.">junção desfeita</span> <button class="btn sec tx-rejuntar" type="button" data-u="${E(c.unidade)}" data-k="${E(c.chave)}" title="Volta a juntar automaticamente as linhas do mesmo motorista com rota parecida.">juntar de novo</button>`);
   if (c.ajConflito && !c.fora) t.push(`<span class="st no" title="Uma rota tinha ${c.ajConflito.join(' e a outra ')} ajudante(s). Ajudantes não somam: vale ${c.aj} até você digitar 1 ou 2 no campo Ajudantes.">ajudantes ${c.ajConflito.join(' e ')}: escolha</span>`);
   if (c.kmsKM && !c.fora) t.push(`<span class="small" title="Km de cada rota no KM planejado.">km no KM: ${kmsTxt(c)}</span>`);
   if (c.difKm != null && c.difKm > 5 && !c.fora) t.push(`<label class="small" title="As rotas têm ${fd(c.difKm, 1)} km de diferença: digite o km da rota mesclada (vazio = o maior). Vale também no KM.">km da rota <input type="text" inputmode="decimal" class="km-tx${c.kmMescla != null ? ' alt' : ''}" data-campo="km" data-orig="" value="${c.kmMescla == null ? '' : numTela(c.kmMescla)}" placeholder="${fd(Math.max(...c.kmsKM.filter((k) => k != null)), 1)}"></label>${c.kmADefinir ? ' <span class="st no">km a definir</span>' : ''}`);
@@ -235,6 +237,15 @@ export function ligarMesclaTX(raiz, { u, mes, cargas, salvar, depois, erro }) {
     x.onclick = async () => {
       if (!await confirmarNaTela(x, 'Desfazer a mescla desta carga? As linhas voltam a ser cargas separadas (no KM também), e o km e os ajudantes escolhidos na mescla voltam aos da montagem.')) return;
       try { await salvar(x.dataset.u, mes, x.dataset.k, { mesclar: null, km: null, aj: null }); await depois(); } catch (e) { x.insertAdjacentHTML('afterend', erro(e)); }
+    };
+  });
+  // Junção automática (mesmo motorista, rota parecida): desfazer grava naoJuntar na carga-base; "juntar de novo" apaga.
+  raiz.querySelectorAll('button.tx-desjuntar, button.tx-rejuntar').forEach((x) => {
+    const desfazer = x.classList.contains('tx-desjuntar');
+    x.onclick = async () => {
+      if (!await confirmarNaTela(x, desfazer ? 'Desfazer a junção automática desta carga? As linhas voltam a ser cargas separadas (no KM também), e o km digitado para a rota juntada é apagado.'
+        : 'Juntar de novo? As linhas do mesmo motorista com rota parecida voltam a ser uma carga só (no KM também).')) return;
+      try { await salvar(x.dataset.u, mes, x.dataset.k, desfazer ? { naoJuntar: true, km: null } : { naoJuntar: null }); await depois(); } catch (e) { x.insertAdjacentHTML('afterend', erro(e)); }
     };
   });
 }

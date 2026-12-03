@@ -25,6 +25,64 @@ export const elosCargaTX = (c) => (c.partes?.length ? c.partes.map((p) => eloNS(
 // No KM só a seção "ROTAS DO DIA" (a mesma que o 1x1 lê) entra no vínculo.
 const doDiaKM = (r) => DAS_NS.includes(r.unidade) && (!r.secao || r.secao === 'ROTAS DO DIA');
 
+// ---------------------------------------------------------------- junção automática no 1x1
+// Regra (03/12/2026): duas linhas do mesmo dia viram uma carga só quando são do MESMO MOTORISTA, a descrição das
+// rotas é PARECIDA (têm uma palavra em comum, como "OROS - MEGA" e "OROS - JOSE NILDO") e só uma delas tem
+// ajudantes. Antes juntava pela placa e errava (ex.: "JARDIM" com "BREJO SELETO", ou motoristas diferentes).
+// A junção é refeita a cada cálculo, então vale também para os meses já importados. O admin pode desfazer uma
+// junção: fica { naoJuntar: true } no ajuste da carga-base.
+const PALAVRAS_FRACAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'rota', 'rotas', 'pedido', 'pedidos', 'carreta', 'sao', 'santa', 'santo', 'nova', 'novo', 'cd', 'cb', 'direcionado', 'direcionada']);
+// Nome genérico na coluna Motorista (FRETEIRO, GENERICO, EXTRA…) não é "o mesmo motorista": não junta.
+const motoristaGenerico = (s) => /^(frete|freteiro|generico|motorista generico|extra|diarista)\b/.test(chave(s));
+const palavrasRota = (s) => new Set(chave(s).split(' ').filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !PALAVRAS_FRACAS.has(w)));
+export function rotasParecidas(a, b) {
+  const pa = palavrasRota(a), pb = palavrasRota(b);
+  for (const w of pa) if (pb.has(w)) return true;
+  return false;
+}
+// Volta uma carga gravada com a junção antiga (pela placa) às linhas da montagem.
+function separarGravada(c) {
+  const x = { ...c };
+  if (x.partes?.length && !x.mesclaManual) {
+    x.rota = x.partes[0].rota; x.cub = x.partes[0].cub; delete x.partes;
+  }
+  if (x.fora === 'juntada') { x.fora = null; delete x.juntadaEm; delete x.motivoJuntada; }
+  return x;
+}
+// Junta "parte" em "base" (cópias): cubagem somada, rotas "A | B". A parte fica listada como juntada.
+function juntarNS(base, parte) {
+  base.partes ??= [{ linha: base.linha, rota: base.rota, cub: base.cub, placa: base.placa }];
+  base.partes.push({ linha: parte.linha, rota: parte.rota, cub: parte.cub, placa: parte.placa });
+  base.cub = base.cub == null && parte.cub == null ? null : (base.cub || 0) + (parte.cub || 0);
+  base.rota = [base.rota, parte.rota].filter(Boolean).join(' | ');
+  base.juntaAuto = true;
+  parte.fora = 'juntada'; parte.juntadaEm = base.linha; parte.juntadaChave = base.chave;
+  parte.motivoJuntada = 'mesmo motorista no dia, rota parecida, sem ajudantes na linha';
+}
+// Recebe as cargas como foram gravadas e devolve cópias com a junção automática pela regra atual.
+// Cargas-base com { naoJuntar: true } no ajuste não juntam nada (o admin desfez).
+export function juntarAutoNS(cargas, ajustes = {}) {
+  const lista = cargas.map((c) => (DAS_NS.includes(c.unidade) ? separarGravada(c) : { ...c }));
+  const grupos = new Map();
+  for (const c of lista) {
+    if (!DAS_NS.includes(c.unidade) || c.fora || !chave(c.motorista) || motoristaGenerico(c.motorista)) continue;
+    const k = `${c.unidade}|${c.data}|${chave(c.motorista)}`;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(c);
+  }
+  for (const g of grupos.values()) {
+    if (g.length < 2) continue;
+    const bases = g.filter((c) => c.aj), soltas = g.filter((c) => !c.aj);
+    for (const p of soltas) {
+      const cand = bases.filter((b) => !ajustes[b.unidade]?.[b.chave]?.naoJuntar && rotasParecidas(b.partes?.[0]?.rota ?? b.rota, p.rota));
+      // Mais de uma base parecida: prefere a da mesma placa; se ainda empatar, a primeira da lista.
+      const base = cand.find((b) => chave(b.placa) === chave(p.placa)) || cand[0];
+      if (base) juntarNS(base, p);
+    }
+  }
+  return lista;
+}
+
 // ---------------------------------------------------------------- mescla manual no 1x1
 // Ajudantes de duas cargas que viram uma: não somam. Devolve {aj, conflito: [valores] | null}.
 export function ajudantesMescla(valores) {
@@ -37,7 +95,7 @@ export function ajudantesMescla(valores) {
 // Recebe as cargas como foram gravadas (já com a junção automática) e devolve cópias. A carga-base fica com
 // as rotas lado a lado, a cubagem somada e os ajudantes pela regra; as outras saem da conta como "mesclada".
 export function aplicarMesclasTX(cargas, ajustes = {}) {
-  const lista = cargas.map((c) => ({ ...c }));
+  const lista = juntarAutoNS(cargas, ajustes);
   const porChave = new Map(lista.map((c) => [`${c.unidade}|${c.chave}`, c]));
   for (const base of lista) {
     const outras = ajustes[base.unidade]?.[base.chave]?.mesclar;

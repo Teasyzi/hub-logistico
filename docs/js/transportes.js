@@ -9,7 +9,7 @@
 export const UNIDADES_TX = { NORTE: 'CB Norte', SUL: 'CB Sul', CBAR: 'DL Barreiras', CCRT: 'DL Juazeiro' };
 export const DAS_TX = ['NORTE', 'SUL'];
 export const DLS_TX = ['CBAR', 'CCRT'];
-import { aplicarMesclasTX, aplicarKMNaCargaTX, LIMITE_KM_MESCLA } from './rotas_ns.js?v=20261201-5';
+import { aplicarMesclasTX, aplicarKMNaCargaTX, LIMITE_KM_MESCLA } from './rotas_ns.js?v=20261203-1';
 export const META_CUB_TX = { NORTE: 450, SUL: 450, CBAR: 400, CCRT: 400 };
 export const TOLERANCIA_TX = 1.05;
 export const FAIXA_ABONO_TX = 20;
@@ -167,16 +167,6 @@ export function lerArquivoTX(wb, mesRef, nomeArquivo = '') {
 // Identificador do veículo/carga na unidade: placa nos DAs; nº do transporte nos DLs.
 const idCarga = (c) => (DAS_TX.includes(c.unidade) ? c.placa : c.transporte || c.placa || c.motorista);
 const ehFrete = (c) => c.unidade === 'CBAR' && /^frete/.test(chave(c.motorista));
-// Junta "parte" em "base": cubagem somada, rotas lado a lado. A parte fica listada como juntada (fora da conta).
-function juntar(base, parte, motivo) {
-  base.partes ??= [{ linha: base.linha, rota: base.rota || base.transporte, cub: base.cub }];
-  base.partes.push({ linha: parte.linha, rota: parte.rota || parte.transporte, cub: parte.cub });
-  base.cub = (base.cub || 0) + (parte.cub || 0);
-  if (DAS_TX.includes(base.unidade)) base.rota = [base.rota, parte.rota].filter(Boolean).join(' | ');
-  else base.transporte = [base.transporte, parte.transporte].filter(Boolean).join(' / ');
-  if (parte.aj && (!base.aj || parte.aj > base.aj)) base.aj = parte.aj;
-  parte.fora = 'juntada'; parte.juntadaEm = base.linha; parte.motivoJuntada = motivo;
-}
 export function organizarCargasTX(lista) {
   const cargas = lista.map((c) => ({ ...c }));
   const porDia = new Map();
@@ -190,16 +180,8 @@ export function organizarCargasTX(lista) {
       if (vistas.has(k)) { c.fora = 'repetida'; c.repeteLinha = vistas.get(k).linha; } else vistas.set(k, c);
     }
     const validas = dia.filter((c) => !c.fora);
-    // 2) DAs: mesmo veículo no dia, linha sem ajudantes → parte da mesma viagem (o 1x1 Sul junta "A|B").
-    if (DAS_TX.includes(dia[0].unidade)) {
-      const porPlaca = new Map();
-      for (const c of validas) { const k = chave(c.placa); if (!porPlaca.has(k)) porPlaca.set(k, []); porPlaca.get(k).push(c); }
-      for (const g of porPlaca.values()) {
-        const base = g.find((c) => c.aj);
-        if (!base || g.length < 2) continue;
-        for (const p of g) if (p !== base && !p.aj) juntar(base, p, 'mesmo veículo no dia, sem ajudantes na linha');
-      }
-    }
+    // 2) DAs: a junção automática (mesmo motorista, rota parecida, linha sem ajudantes) é feita no cálculo,
+    //    em rotas_ns.js (juntarAutoNS), para valer também nos meses já gravados e poder ser desfeita.
     // 3) Barreiras: várias linhas FRETE no dia. O 1x1 às vezes junta (05/11: 98 + 177 + 195) e às vezes não (04/11),
     //    então só marca para o admin conferir; para juntar, ele digita a cubagem somada numa linha e exclui as outras.
     const fretes = validas.filter(ehFrete);
@@ -239,7 +221,7 @@ export function calcularCargaTX(c, ajuste = {}, meta = META_CUB_TX[c.unidade]) {
     ...c, aj, cub, foraFonte: c.fora || null, ajOrigem: c.aj ?? null, cubOrigem: c.cub ?? null, ajManual: ajuste.aj != null, cubManual: ajuste.cub != null,
     fora, pendente, conta, regra, possAuto, poss, abono, possManual: manual, obs: ajuste.obs || '',
     // Mescla (Norte/Sul): ajudantes 1 e 2 pedem a escolha do admin; km das partes acima de 5 km de diferença, o km da rota.
-    ajConflito: c.ajConflito && ajuste.aj == null ? c.ajConflito : null, kmMescla: ajuste.km ?? null,
+    ajConflito: c.ajConflito && ajuste.aj == null ? c.ajConflito : null, kmMescla: ajuste.km ?? null, naoJuntar: !!ajuste.naoJuntar,
     kmADefinir: c.difKm != null && c.difKm > LIMITE_KM_MESCLA + EPS && ajuste.km == null,
     // Particularidade: ajudantes acima do possível (regra + abono automático), antes da edição do admin.
     excesso: conta && aj > possAuto + EPS,

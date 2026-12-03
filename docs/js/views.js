@@ -1,7 +1,7 @@
 // Renderização. Funções puras: dados -> HTML. Visual inspirado nas planilhas dos acompanhamentos.
-import { UNIDADES } from './dados.js?v=20261201-5';
-import { faixaDe, DIAS_CRITICO } from './cargas.js?v=20261201-5';
-import { buscaIdaVoltaKM, descreverAjusteKM, idaDaRota, idaNaRotaKM, nomeMotoristaKM, rotaNaSecao, semAtribuicaoKM, SECOES_PADRAO_KM } from './km.js?v=20261201-5';
+import { UNIDADES } from './dados.js?v=20261203-1';
+import { faixaDe, DIAS_CRITICO } from './cargas.js?v=20261203-1';
+import { buscaIdaVoltaKM, descreverAjusteKM, idaDaRota, idaNaRotaKM, nomeMotoristaKM, rotaNaSecao, semAtribuicaoKM, SECOES_PADRAO_KM } from './km.js?v=20261203-1';
 
 export const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -470,7 +470,7 @@ export function tabelaRotasKM(unidade, { rotas, secoes, parametros, abasteciment
     dups.has(r.chave) || r.manter ? 'duplicada' : '', espelhos[r.chave] ? 'espelho' : '', equipamentos[r.chave] ? 'equipamento' : '',
     r.mescla || r.mescladaEm ? 'mescla' : '', r.mescla?.aDefinir ? 'kmadefinir' : '', r.excluidaTX ? 'excluidas' : '', marcaIda(r) ? 'idanarota' : '', comIda && ['sem cadastro', 'sem base'].includes(idaTxt(r).origem) ? 'semtabela' : '', r.idaManual != null ? 'idamanual' : ''].filter(Boolean).join(' ');
   // Vínculo com o 1x1 (Norte/Sul): mescla e exclusão feitas lá.
-  const etiquetaMescla = (r) => `<span class="tag" title="Mesclada no Transportes 1x1 (${E(r.mescla.partes.map((p) => `${p.area}: ${fd(p.km, 1)} km`).join(' + '))}).">mesclada · ${fi(r.mescla.partes.length)} rotas</span>${r.mescla.aDefinir ? ' <span class="st no" title="As rotas têm mais de 5 km de diferença: digite o km da rota mesclada. Até lá vale o maior.">km a definir</span>' : ''}`;
+  const etiquetaMescla = (r) => `<span class="tag" title="Mesclada no Transportes 1x1 (${E(r.mescla.partes.map((p) => `${p.area}: ${fd(p.km, 1)} km`).join(' + '))}).">mesclada · ${fi(r.mescla.partes.length)} rotas</span> <button class="btn sec desfazer-mescla-km" type="button" data-chave-tx="${E(r.mescla.chaveTX)}" data-manual="${r.mescla.manual ? '1' : ''}" title="${r.mescla.manual ? 'Mescla feita à mão no 1x1.' : 'Junção automática do 1x1 (mesmo motorista no dia, rota parecida).'} Desfazer separa as rotas aqui e no 1x1.">desfazer</button>${r.mescla.aDefinir ? ' <span class="st no" title="As rotas têm mais de 5 km de diferença: digite o km da rota mesclada. Até lá vale o maior.">km a definir</span>' : ''}`;
   const etiqueta = (r) => r.excluida ? '<span class="st no">excluída</span>' : r.excluidaTX ? '<span class="st no" title="Excluída no Transportes 1x1: sai dos dois. Para voltar, desmarque lá.">excluída no 1x1</span>'
     : r.mescladaEm ? `<span class="tag" title="Mesclada no Transportes 1x1: o km desta rota não conta; vale o da rota mesclada.">mesclada em ${E(r.mescladaArea || '')} · não conta</span>` : r.mescla ? etiquetaMescla(r) :equipamentos[r.chave] ? `<span class="tag" title="Rota de equipamentos (descrição com EQUIPAMENTO ou veículo 272): fica fora do planejado.">${E(equipamentos[r.chave])} · não conta</span>` : espelhos[r.chave] ? `<span class="tag" title="A mesma rota (placa, descrição e km) está em ROTAS DO DIA de ${fdata(espelhos[r.chave])}. Só aquela conta.">repete ${fdata(espelhos[r.chave])} · não conta</span>` : foraSecao(r) ? '<span class="tag">seção fora do planejado</span>'
     : dups.has(r.chave) ? `<label class="chk" title="Rota repetida no mesmo dia (mesma placa, rota e km). Marque para contar mesmo assim."><span class="st no">duplicada</span><input type="checkbox" class="man"> manter</label>`
