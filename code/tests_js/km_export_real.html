@@ -11,9 +11,9 @@
 <script type="module">
 const q = new URLSearchParams(location.search), out = [];
 try {
-  const I = await import('../../docs/js/importar.js?v=20261209-4');
-  const K = await import('../../docs/js/km.js?v=20261209-4');
-  const EK = await import('../../docs/js/exportar_km.js?v=20261209-4');
+  const I = await import('../../docs/js/importar.js?v=20261209-5');
+  const K = await import('../../docs/js/km.js?v=20261209-5');
+  const EK = await import('../../docs/js/exportar_km.js?v=20261209-5');
   const mes = q.get('mes') || '2026-10';
   const arq = await (await fetch(q.get('arq'), { cache: 'reload' })).blob();
   const wb = XLSX.read(await arq.arrayBuffer(), { cellDates: false });
@@ -21,7 +21,9 @@ try {
   const abastecimentos = I.lerConsultaHistoricoKM(wb).filter((a) => a.data?.startsWith(mes));
   const iv = I.lerIdaVoltaHistoricoKM(wb);
   const parametros = Object.fromEntries(['NORTE', 'SUL', 'CBAR', 'CCRT'].map((u) => [u, { ...(iv[u] || {}), cpk: 2, meta: 0 }]));
-  const res = K.calcularKM({ mes, rotas, abastecimentos, parametros, hoje: '2026-12-09' });
+  const listagemFinal = { linhas: I.lerConsultaListagemKM(wb)?.final || [] };
+  const res = K.calcularKM({ mes, rotas, abastecimentos, parametros, hoje: '2026-12-09', listagemFinal });
+  out.push(`parte final da Consulta: ${listagemFinal.linhas.length} linhas`);
   for (const [u, d] of Object.entries(res.unidades)) {
     const lp = d.linhasPlanilha;
     out.push(`${u}: rotas ${lp.rotas.length}, abastecimentos ${lp.abastecimentos.length} (+${lp.abastecimentosFora?.length || 0} fora), planejado ${Math.round(d.totais?.planejado)}, realizado ${Math.round(d.totais?.realizado)}`);

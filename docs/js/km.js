@@ -1,6 +1,6 @@
 // Cálculo puro do acompanhamento KM planejado × realizado.
-import { diasDoMes } from './calc.js?v=20261209-4';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-4';
+import { diasDoMes } from './calc.js?v=20261209-5';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-5';
 
 export const UNIDADES_KM = {
   NORTE: { nome: 'CB Norte', local: 'MATRIZ', cor: 1 },
@@ -275,7 +275,7 @@ const localUnidade = (s) => ({ 'MATRIZ': 'NORTE', 'FILIAL II': 'SUL', 'FILIAL I'
 const linhaListagem = (a) => ({ data: a.data, km: Number(a.km) || 0, placa: a.placa || '', veiculo: a.veiculo || '', motorista: a.motorista || '',
   ...Object.fromEntries(['tipo', 'ano', 'volume', 'valor', 'consumo', 'kmAnterior', 'local', 'custo'].filter((k) => a[k] != null).map((k) => [k, a[k]])) });
 
-export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], parametros = {}, ajustes = {}, secoes = {}, lancamentos = {}, extracao = {}, hoje = hojeKM(), vinculoTX = null }) {
+export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], parametros = {}, ajustes = {}, secoes = {}, lancamentos = {}, extracao = {}, hoje = hojeKM(), vinculoTX = null, listagemFinal = null }) {
   const rotas = aplicarVinculoKM(aplicarAjustesKM(rotasBrutas, ajustes), vinculoTX);
   const { orfaos } = casarAjustesKM(rotas.map((r) => ({ unidade: r.unidade, chave: r.chave })), ajustes);
   const dias = diasDoMes(mes);
@@ -368,7 +368,8 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
     unidades[c] = { unidade: c, nome: u.nome, linhasPlanilha, temDados: doMes.length > 0 || asMes.length > 0, revisao, dias: exibidos, ultimoDia, duplicadas: [...dups], espelhos: Object.fromEntries(espelhos), equipamentos: equip, mesclas, mescladas, excluidasTX, totais: { planejado, realizado, diferenca, dispersao,
       custo: par.cpk == null ? null : diferenca * Number(par.cpk), dentroMeta: dispersao == null ? null : dispersao >= -(Number(par.meta) || 0), cpk: par.cpk == null ? null : Number(par.cpk), cpkHerdadoDe: par.cpkHerdadoDe || null, meta: Number(par.meta) || 0.05 }, motoristas };
   }
-  return { mes, unidades };
+  // listagemFinal: parte final da listagem de abastecimentos (só admin; não vai no publicado), para a exportação.
+  return { mes, unidades, listagemFinal: listagemFinal?.linhas || null };
 }
 
 // Resumo do mês por motorista (Norte/Sul). O abastecimento cobre os km desde o abastecimento anterior, então

@@ -216,7 +216,17 @@ export function preencherTabelaXlsm(ws, { colunas, linhaInicio, linhaModelo = li
   const modelo = {};
   for (const c of modeloRow ? [...modeloRow.getElementsByTagNameNS(MAIN, 'c')] : []) {
     const col = colunaDe(c);
-    if (cols.has(col)) modelo[col] = { s: c.getAttribute('s'), f: semFormula.includes(col) ? null : formulaDaCelula(ws, c) };
+    if (cols.has(col)) modelo[col] = { s: c.getAttribute('s'), f: semFormula.includes(col) ? null : formulaDaCelula(ws, c), base: linhaModelo };
+  }
+  // Coluna em que a linha modelo foi digitada por cima da fórmula (ex.: STATUS "OK" na linha 2 do Planejado Sul): vale a
+  // primeira fórmula da coluna nas linhas seguintes da tabela, deslocada a partir da linha dela.
+  const linhasTabela = [...data.getElementsByTagNameNS(MAIN, 'row')].filter((r) => linhaDe(r) > linhaModelo && linhaDe(r) <= linhaModelo + 50);
+  for (const col of colunas) {
+    if (semFormula.includes(col) || modelo[col]?.f) continue;
+    for (const r of linhasTabela) {
+      const c = [...r.getElementsByTagNameNS(MAIN, 'c')].find((x) => colunaDe(x) === col), f = c && formulaDaCelula(ws, c);
+      if (f) { modelo[col] = { s: modelo[col]?.s ?? c.getAttribute('s'), f, base: linhaDe(r) }; break; }
+    }
   }
   const atributos = modeloRow ? [...modeloRow.attributes].filter((a) => !['r', 'spans'].includes(a.name)).map((a) => [a.name, a.value]) : [];
   // Limpa as colunas da tabela daqui para baixo (fórmulas compartilhadas de outras colunas não são tocadas).
@@ -252,7 +262,7 @@ export function preencherTabelaXlsm(ws, { colunas, linhaInicio, linhaModelo = li
         const is = doc.createElementNS(MAIN, 'is'), t = doc.createElementNS(MAIN, 't');
         t.textContent = String(v); t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve'); is.appendChild(t); c.appendChild(is);
       } else {
-        const f = doc.createElementNS(MAIN, 'f'); f.textContent = deslocarFormulaXlsm(m.f, n - linhaModelo); c.appendChild(f);
+        const f = doc.createElementNS(MAIN, 'f'); f.textContent = deslocarFormulaXlsm(m.f, n - m.base); c.appendChild(f);
       }
       const prox = outras.find((x) => ordem(colunaDe(x)) > ordem(col));
       if (prox) row.insertBefore(c, prox); else row.appendChild(c);

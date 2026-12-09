@@ -11,7 +11,7 @@ const $r = document.getElementById('r');
 let ok_ = 0, falhas = 0;
 const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <code>${extra}</code>`}</li>`); };
 try {
-  const V = await import('../../docs/js/versoes.js?v=20261209-4');
+  const V = await import('../../docs/js/versoes.js?v=20261209-5');
   ok('chaves: datas viram meses', V.chavesDe(['2026-11-03', '2026-11-30', '2026-12-01']).join() === '2026-11,2026-12');
   ok('chaves: sem mês = cadastro (*)', V.chavesDe(null).join() === '*' && V.chavesDe([]).join() === '*');
   const antes = { km: { '2026-11': 10 }, transportes: { '*': 5 } };

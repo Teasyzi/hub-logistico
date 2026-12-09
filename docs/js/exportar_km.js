@@ -9,8 +9,8 @@
 // As abas continuam ocultas como no modelo, e o Excel recalcula tudo ao abrir.
 import {
   abrirModeloXlsm, lerAbaXlsm, definirNumeroSeExistirXlsm, definirNumeroCriandoXlsm, definirTextoSeExistirXlsm, baixarModeloXlsm,
-  preencherTabelaXlsm, restaurarFormulasLinhaXlsm, removerNotasXlsm, aparTextosXlsm,
-} from './xlsm.js?v=20261209-4';
+  preencherTabelaXlsm, restaurarFormulasLinhaXlsm, removerNotasXlsm, aparTextosXlsm, definirFormulaCriandoXlsm,
+} from './xlsm.js?v=20261209-5';
 
 export const serialExcel = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86400000);
 const colunaDia = (dia) => {
@@ -69,6 +69,31 @@ export function linhasAbasKM(resultado) {
   return out;
 }
 
+
+// Número como a listagem escreve ("92.462,070", "R$3.814.762,87", "1.503"); outro texto fica texto.
+export function celulaListagem(t) {
+  const s = String(t ?? '').trim();
+  if (!/^-?(R\$)?\s*\d[\d.]*(,\d+)?$/.test(s)) return s;
+  let x = s.replace(/^-/, '').replace(/^R\$/, '').trim();
+  if (x.includes(',')) x = x.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(x)) x = x.replace(/\./g, '');
+  const n = Number(x);
+  return Number.isFinite(n) ? (s.startsWith('-') ? -n : n) : s;
+}
+
+// Fim da listagem na Consulta, logo depois dos abastecimentos: a linha de total e o quadro do fim, como vieram no
+// arquivo importado (a partir da coluna B). Sem isso guardado (listagem importada antes), uma linha de total com
+// fórmulas: volume, valor, km e km anterior somados e o consumo = km / volume.
+function parteFinalConsulta(ws, ultima, final, colunas) {
+  if (final?.length) {
+    const linhas = final.map((l) => Object.fromEntries(l.split('\t').map((v, i) => [colunaDia(i + 1), celulaListagem(v)]).filter(([, v]) => v !== '')));
+    // Sem linha modelo (estilo padrão), como o colar do quadro.
+    preencherTabelaXlsm(ws, { colunas, linhaInicio: ultima + 1, linhaModelo: 1048576, linhas });
+    return;
+  }
+  const n = ultima + 1;
+  for (const c of ['G', 'H', 'J', 'K']) definirFormulaCriandoXlsm(ws, `${c}${n}`, `SUM(${c}4:${c}${ultima})`);
+  definirFormulaCriandoXlsm(ws, `I${n}`, `IFERROR(J${n}/G${n},"")`);
+}
 // Linhas da "Analise por dia" que são fórmula do dia 1 ao 31 (B..AF): dias da semana e datas das unidades 2–4,
 // planejado, realizado, diferença e % de cada unidade e do total. No modelo (a planilha de um mês já usado) alguém pode
 // ter digitado um número por cima; a fórmula volta, para a planilha dar o número do Hub.
@@ -100,7 +125,9 @@ export async function exportarKM(arquivoModelo, mes, resultado, { baixar = true 
   // Textos da planilha sem espaço/quebra no fim, como o Hub grava (senão os PROCV por nome dão #N/D).
   await aparTextosXlsm(modelo);
   const consulta = await lerAbaXlsm(modelo, 'Consulta');
-  preencherTabelaXlsm(consulta.xml, { colunas: 'B C D E F G H I J K L M N O'.split(' '), linhaInicio: 4, linhas: linhas.Consulta });
+  const colsConsulta = 'B C D E F G H I J K L M N O'.split(' ');
+  const ultima = preencherTabelaXlsm(consulta.xml, { colunas: colsConsulta, linhaInicio: 4, linhas: linhas.Consulta });
+  parteFinalConsulta(consulta.xml, ultima, resultado.listagemFinal, colsConsulta);
   definirNumeroSeExistirXlsm(consulta.xml, 'B2', serialExcel(`${mes}-01`));
   folhas.push(consulta);
   for (const cfg of Object.values(ABAS_KM)) {

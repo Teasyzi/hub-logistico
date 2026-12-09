@@ -195,14 +195,14 @@ function lerAbastecimentosCompleto(cabecalho, registros, onde) {
   const TEXTOS = ['tipo', 'ano', 'local', 'custo'], NUMEROS = ['volume', 'valor', 'consumo', 'kmAnterior'];
   if (col.data < 0 || col.km < 0 || col.local < 0) throw new Error(`Não reconheci as colunas Data Abastec, Km's Percorridos e N. local atual ${onde}.`);
   const linhas = [], ignoradas = [];
-  let total = null;
+  let total = null, final = [];
   for (let k = 0; k < registros.length; k++) {
     const a = registros[k];
     if (!a || a.every((v) => texto(v) == null)) continue;
     const placa = texto(a[col.placa]), data = iso(a[col.data]), kmBruto = a[col.km], km = numBR(kmBruto);
     // Linha de total: sem placa e sem data, com a soma da coluna Km's Percorridos. Depois dela vem só o rodapé.
     if (!placa && !data) {
-      if (Number.isFinite(km) && km !== 0) { total = { km, volume: col.volume >= 0 ? numBR(a[col.volume]) : null }; break; }
+      if (Number.isFinite(km) && km !== 0) { total = { km, volume: col.volume >= 0 ? numBR(a[col.volume]) : null }; final = parteFinalListagem(registros.slice(k), col.veiculo); break; }
       continue;
     }
     const veiculo = col.veiculo >= 0 ? texto(a[col.veiculo]) : null;
@@ -224,9 +224,24 @@ function lerAbastecimentosCompleto(cabecalho, registros, onde) {
     for (const k of NUMEROS) { const v = col[k] >= 0 ? numBR(a[col[k]]) : NaN; if (Number.isFinite(v)) abastecimento[k] = v; }
     linhas.push(abastecimento);
   }
-  return { linhas, ignoradas, total };
+  return { linhas, ignoradas, total, final };
 }
 
+// Parte final da listagem, como vem no arquivo: a linha de total e o quadro do fim (Externos/Internos, combustíveis,
+// médias, veículos abastecidos, parâmetros). Cada linha vira um texto com as células separadas por tabulação, a partir
+// da coluna do N. veículo (a 1ª do .xls; a B na aba Consulta); a exportação repete isso na Consulta, depois dos
+// abastecimentos. Uma linha vazia entre os quadros fica (para manter o desenho); as repetidas e as do fim saem.
+function parteFinalListagem(registros, colInicio) {
+  const ini = colInicio >= 0 ? colInicio : 0, linhas = [];
+  for (const r of registros) {
+    // Número (aba Consulta da planilha antiga) vai com vírgula decimal, como no .xls: "41,258", e não "41.258".
+    const l = (r || []).slice(ini).map((v) => (typeof v === 'number' ? String(v).replace('.', ',') : String(texto(v) ?? ''))).join('\t').replace(/\t+$/, '');
+    if (!l && (!linhas.length || !linhas.at(-1))) continue;
+    linhas.push(l);
+  }
+  while (linhas.length && !linhas.at(-1)) linhas.pop();
+  return linhas.slice(0, 60);
+}
 // Aba Consulta da planilha antiga (a listagem colada): mesma leitura, sem o rodapé. Sem a aba → null.
 export function lerConsultaListagemKM(wb) {
   const ls = linhas(wb.Sheets['Consulta']);

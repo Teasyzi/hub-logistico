@@ -178,3 +178,9 @@ Num computador com Python e com o `hub.ini` configurado:
     - As rotas saem por data.
   - **Resultado:** com os dados de outubro, a exportação tem os mesmos erros que a planilha original (só os 141 `#N/D` que já existem em Juazeiro), e os totais de Norte, Barreiras e Juazeiro batem. As diferenças que sobram são manuais: STATUS digitado "OK" por cima da fórmula.
   - Teste: `km_export.test.html` (24).
+- **2026-12-09 · Exportação do KM: STATUS do Planejado Sul e o fim da Consulta.**
+  - **STATUS sem fórmula no Sul:** a fórmula de cada coluna vinha da linha 2 do modelo, e no Sul a O2 está digitada ("OK"). Agora, quando a linha modelo não tem fórmula numa coluna, vale a primeira fórmula da coluna nas linhas seguintes. Sul, Norte e Barreiras ficam com o STATUS em fórmula em todas as linhas; Juazeiro não tem essa fórmula nas linhas de rota nem no original.
+  - **Fim da Consulta:** a importação da listagem passa a guardar a linha de total e o quadro do fim, como vêm no arquivo (`listagemFinal` no `km_dados` do mês, a mais recente). O quadro tem Externos/Internos, combustível com consumo, valor por litro e custo por km, médias, veículos abastecidos e parâmetros. A exportação escreve isso logo depois dos abastecimentos.
+    - Listagem importada antes desta versão: sai só uma linha de total com fórmulas (soma de volume, valor, km e km anterior; consumo = km/volume). Reimportar a listagem traz o quadro inteiro.
+  - Conferido com a planilha de outubro: as 17 linhas finais saem iguais. Só três células que o colar deixou como texto saem como número, com o mesmo valor.
+  - Testes: `km_listagem.test.html` (35), `km_export.test.html` (25).

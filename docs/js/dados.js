@@ -12,14 +12,14 @@ import { db, auth } from './firebase.js';
 import {
   collection, doc, getDoc, getDocs, query, where, writeBatch, setDoc, addDoc, serverTimestamp, orderBy, limit,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { calcular, motivos } from './calc.js?v=20261209-4';
-import { placarPES } from './pes.js?v=20261209-4';
-import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261209-4';
-import { lerVinculoTX } from './dados_rotas_ns.js?v=20261209-4';
-import { garantirAberto } from './dados_fechamento.js?v=20261209-4';
-import { registrarMudanca } from './dados_versoes.js?v=20261209-4';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-4';
-import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261209-4';
+import { calcular, motivos } from './calc.js?v=20261209-5';
+import { placarPES } from './pes.js?v=20261209-5';
+import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261209-5';
+import { lerVinculoTX } from './dados_rotas_ns.js?v=20261209-5';
+import { garantirAberto } from './dados_fechamento.js?v=20261209-5';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-5';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-5';
+import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261209-5';
 
 export const UNIDADES = {
   CBAR: { nome: 'DL Barreiras', cor: 1 },
@@ -308,6 +308,7 @@ export async function lerDadosKM(mes) {
   const anterior = mesAnteriorKM(mes);
   const [docs, docsAnt] = await Promise.all([Promise.all(unidades.map((c) => getDoc(refKM(c, mes)))), Promise.all(unidades.map((c) => getDoc(refKM(c, anterior))))]);
   const rotas = [], abastecimentos = [], ajustes = {}, secoes = {}, lancamentos = {}, extracao = {};
+  let listagemFinal = null;
   docs.forEach((snap, i) => {
     const d = snap.data() || {}, c = unidades[i];
     rotas.push(...(d.rotas || []).map((r) => ({ ...r, unidade: c })));
@@ -315,6 +316,7 @@ export async function lerDadosKM(mes) {
     ajustes[c] = d.ajustes || [];
     if (Array.isArray(d.secoes)) secoes[c] = d.secoes;
     if (d.extracaoAbastecimentos) extracao[c] = d.extracaoAbastecimentos;
+    if (d.listagemFinal?.linhas?.length && (!listagemFinal || (d.listagemFinal.em || 0) > (listagemFinal.em || 0))) listagemFinal = d.listagemFinal;
     // Km que o mês anterior mandou para este (fechamento) entra aqui também.
     const vindos = (docsAnt[i].data()?.lancamentos || []).filter((l) => l.para?.startsWith(mes)).map((l) => ({ ...l, doMesAnterior: true }));
     lancamentos[c] = [...(d.lancamentos || []), ...vindos];
@@ -322,7 +324,7 @@ export async function lerDadosKM(mes) {
   const parametros = Object.fromEntries(await Promise.all(unidades.map(async (c) => [c, await lerParametrosKM(c, mes)])));
   // Norte/Sul: mesclas e exclusões feitas no Transportes 1x1.
   const vinculoTX = await lerVinculoTX(mes);
-  return { rotas, abastecimentos, parametros, ajustes, secoes, lancamentos, extracao, vinculoTX };
+  return { rotas, abastecimentos, parametros, ajustes, secoes, lancamentos, extracao, vinculoTX, listagemFinal };
 }
 const mesAnteriorKM = (mes) => { const [a, m] = mes.split('-').map(Number); return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`; };
 
@@ -399,7 +401,9 @@ export async function gravarRotasKM(linhas) {
 // extraidoEm: dia em que a listagem foi tirada do sistema. O realizado desse dia ainda está incompleto e fica fora do acumulado.
 // periodo = {de, ate} do rodapé da listagem ("Período dos abastecimentos"): os meses que ele cobre são substituídos
 // inteiros dentro do período, nas unidades que o arquivo traz (uma unidade ausente do arquivo não é apagada).
-export async function gravarAbastecimentosKM(linhas, extraidoEm = null, periodo = null) {
+// final = parte final da listagem (linha de total e quadro do fim, ver importar.parteFinalListagem), guardada no mês
+// para a exportação repetir na aba Consulta.
+export async function gravarAbastecimentosKM(linhas, extraidoEm = null, periodo = null, final = null) {
   const fx = periodo?.de && periodo?.ate && periodo.de <= periodo.ate ? periodo : null;
   const grupos = new Map();
   for (const a of linhas) { const k = `${a.unidade}|${a.data.slice(0, 7)}`; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(a); }
@@ -412,7 +416,8 @@ export async function gravarAbastecimentosKM(linhas, extraidoEm = null, periodo 
     const [c, m] = k.split('|');
     const faixa = fx ? { de: fx.de > `${m}-01` ? fx.de : `${m}-01`, ate: fx.ate < `${m}-31` ? fx.ate : `${m}-31` } : null;
     if (!as.length && !faixa) continue;
-    await gravarParcialKM(c, m, 'abastecimentos', as, extraidoEm ? { extracaoAbastecimentos: extraidoEm } : {}, faixa);
+    const extra = { ...(extraidoEm ? { extracaoAbastecimentos: extraidoEm } : {}), ...(final?.length ? { listagemFinal: { linhas: final, periodo: fx, em: Date.now() } } : {}) };
+    await gravarParcialKM(c, m, 'abastecimentos', as, extra, faixa);
   }
   return linhas.length;
 }

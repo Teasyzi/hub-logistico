@@ -4,36 +4,36 @@ import { auth } from './firebase.js';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import * as D from './dados.js?v=20261209-4';
-import { lerArquivo, num } from './importar.js?v=20261209-4';
-import * as V from './views.js?v=20261209-4';
-import { hojeKM, conferirListagemKM } from './km.js?v=20261209-4';
-import { rotearPerdas } from './perdas_telas.js?v=20261209-4';
-import { rotearRetorno } from './retorno_telas.js?v=20261209-4';
-import { rotearFR } from './fillrate_telas.js?v=20261209-4';
-import { rotearTX } from './transportes_telas.js?v=20261209-4';
-import { rotearGV } from './gestao_telas.js?v=20261209-4';
-import { rotearRP } from './reprog_telas.js?v=20261209-4';
-import { rotearKPI } from './kpi_telas.js?v=20261209-4';
-import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261209-4';
-import { rotearCentral } from './central_telas.js?v=20261209-4';
-import { diasDoMes } from './calc.js?v=20261209-4';
-import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261209-4';
-import { exportarPES } from './exportar_pes.js?v=20261209-4';
-import { exportarMontagem } from './exportar_montagem.js?v=20261209-4';
-import { exportarKM } from './exportar_km.js?v=20261209-4';
-import { conectarModeloExportacao } from './modelos.js?v=20261209-4';
-import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261209-4';
-import { exportarMontadores } from './exportar_montadores.js?v=20261209-4';
-import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261209-4';
-import { baixarCargas } from './exportar_cargas.js?v=20261209-4';
-import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261209-4';
-import { leitoresPainel } from './dados_painel.js?v=20261209-4';
-import { gravarAjusteTX } from './dados_transportes.js?v=20261209-4';
-import { rotearFechamento, aplicarTravaFechamento } from './fechamento_telas.js?v=20261209-4';
-import { esquecerFechamentos } from './dados_fechamento.js?v=20261209-4';
-import { ouvirVersoes, pararVersoes } from './dados_versoes.js?v=20261209-4';
-import { afetaTela, textoMudancas } from './versoes.js?v=20261209-4';
+import * as D from './dados.js?v=20261209-5';
+import { lerArquivo, num } from './importar.js?v=20261209-5';
+import * as V from './views.js?v=20261209-5';
+import { hojeKM, conferirListagemKM } from './km.js?v=20261209-5';
+import { rotearPerdas } from './perdas_telas.js?v=20261209-5';
+import { rotearRetorno } from './retorno_telas.js?v=20261209-5';
+import { rotearFR } from './fillrate_telas.js?v=20261209-5';
+import { rotearTX } from './transportes_telas.js?v=20261209-5';
+import { rotearGV } from './gestao_telas.js?v=20261209-5';
+import { rotearRP } from './reprog_telas.js?v=20261209-5';
+import { rotearKPI } from './kpi_telas.js?v=20261209-5';
+import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261209-5';
+import { rotearCentral } from './central_telas.js?v=20261209-5';
+import { diasDoMes } from './calc.js?v=20261209-5';
+import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261209-5';
+import { exportarPES } from './exportar_pes.js?v=20261209-5';
+import { exportarMontagem } from './exportar_montagem.js?v=20261209-5';
+import { exportarKM } from './exportar_km.js?v=20261209-5';
+import { conectarModeloExportacao } from './modelos.js?v=20261209-5';
+import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261209-5';
+import { exportarMontadores } from './exportar_montadores.js?v=20261209-5';
+import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261209-5';
+import { baixarCargas } from './exportar_cargas.js?v=20261209-5';
+import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261209-5';
+import { leitoresPainel } from './dados_painel.js?v=20261209-5';
+import { gravarAjusteTX } from './dados_transportes.js?v=20261209-5';
+import { rotearFechamento, aplicarTravaFechamento } from './fechamento_telas.js?v=20261209-5';
+import { esquecerFechamentos } from './dados_fechamento.js?v=20261209-5';
+import { ouvirVersoes, pararVersoes } from './dados_versoes.js?v=20261209-5';
+import { afetaTela, textoMudancas } from './versoes.js?v=20261209-5';
 
 const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
@@ -696,7 +696,7 @@ async function telaKMImportar() {
         // Dia da extração: o menor entre a data do arquivo e hoje. O realizado desse dia fica fora do acumulado.
         const hoje = hojeKM(), doArquivo = f.lastModified ? new Date(f.lastModified - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) : hoje;
         const extraidoEm = doArquivo < hoje ? doArquivo : hoje;
-        if (x.tipo === 'km_abastecimentos') n = await D.gravarAbastecimentosKM(x.linhas, extraidoEm, x.listagem?.rodape?.periodo || null);
+        if (x.tipo === 'km_abastecimentos') n = await D.gravarAbastecimentosKM(x.linhas, extraidoEm, x.listagem?.rodape?.periodo || null, x.listagem?.final || null);
         else {
           n = await D.gravarRotasKM(x.rotas);
           // A planilha antiga também traz a listagem de abastecimentos na aba Consulta.

@@ -5,8 +5,8 @@
 //   estado/agenda_{AAAA-MM} {marcas: {chave: {em, por, obs}}}, coleção que já é só do admin.
 import { db, auth } from './firebase.js';
 import { collection, doc, getDoc, getDocs, query, where, setDoc, updateDoc, deleteField, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { isoLocal, mesDe, mesAnteriorAg, mesSeguinteAg, montarAgenda } from './agenda.js?v=20261209-4';
-import { lerFechamentos } from './dados_fechamento.js?v=20261209-4';
+import { isoLocal, mesDe, mesAnteriorAg, mesSeguinteAg, montarAgenda } from './agenda.js?v=20261209-5';
+import { lerFechamentos } from './dados_fechamento.js?v=20261209-5';
 
 const FONTES_MES = ['publicado', 'km_publicado', 'transp_publicado', 'fr_publicado', 'perdas_publicado', 'retorno_publicado', 'pes_publicado', 'kpi_publicado'];
 const refMarcas = (mes) => doc(db, 'estado', `agenda_${mes}`);

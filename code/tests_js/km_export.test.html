@@ -14,8 +14,8 @@ const $r = document.getElementById('r');
 let ok_ = 0, falhas = 0;
 const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <code>${extra}</code>`}</li>`); };
 try {
-  const X = await import('../../docs/js/xlsm.js?v=20261209-4');
-  const EK = await import('../../docs/js/exportar_km.js?v=20261209-4');
+  const X = await import('../../docs/js/xlsm.js?v=20261209-5');
+  const EK = await import('../../docs/js/exportar_km.js?v=20261209-5');
   const d = X.deslocarFormulaXlsm;
   ok('fórmula: referências relativas descem', d('C2&L2', 3) === 'C5&L5');
   ok('fórmula: coluna inteira e outra aba', d('VLOOKUP(F2,Planilha1!A:B,2,0)', 1) === 'VLOOKUP(F3,Planilha1!A:B,2,0)');
@@ -43,6 +43,9 @@ try {
     }]));
     esperado[u].cpk = 2 + k / 10;
   });
+  ok('número da listagem: 92.462,070 / R$3.814.762,87 / 1.503 / 4,27; texto fica', EK.celulaListagem('92.462,070') === 92462.07 && EK.celulaListagem('R$3.814.762,87') === 3814762.87
+    && EK.celulaListagem('1.503') === 1503 && EK.celulaListagem('4,27') === 4.27 && EK.celulaListagem('Diesel') === 'Diesel' && EK.celulaListagem('01/10/2026 a 31/10/2026') === '01/10/2026 a 31/10/2026');
+  resultado.listagemFinal = ['\t\t\t\t\t455,000\tR$2.922,40\t4,23\t1.941\t914.038', '', '\tVol. (Litros)\tValor\tQt abastecs', 'Diesel\t455,000\tR$2.922,40\t25', '', 'Período dos abastecimentos:\t01/11/2026 a 30/11/2026'];
   const L = EK.linhasAbasKM(resultado);
   ok('linhas: Consulta = abastecimentos + 272 + ajuste de realizado', L.Consulta.length === 4 * (6 + 1) + 1);
   ok('272 na listagem, fora das somas (M = … FORA DO KM, sem motorista)', L.Consulta.some((x) => x.B === 272 && x.M === 'CB NORTE - FORA DO KM' && x.O === ''));

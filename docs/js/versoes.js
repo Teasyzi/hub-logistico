@@ -2,7 +2,7 @@
 // (estado/versoes = {id: {AAAA-MM | '*': ms}}; '*' = cadastro que vale para todos os meses). Com isso:
 //   · as telas abertas em outra aba ou computador avisam que os dados mudaram ("Atualizar");
 //   · o KPI e a Gestão à vista sabem quais meses do cálculo automático ficaram velhos e recalculam só esses.
-import { fechamentoPorId, mesesDe } from './fechamento.js?v=20261209-4';
+import { fechamentoPorId, mesesDe } from './fechamento.js?v=20261209-5';
 
 // Meses de uma gravação (datas, meses ou ano); sem mês = '*'.
 export const chavesDe = (meses) => { const m = mesesDe(meses); return m.length ? m : ['*']; };
