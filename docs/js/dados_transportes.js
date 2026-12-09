@@ -8,6 +8,7 @@
 import { db, auth } from './firebase.js';
 import { collection, doc, getDoc, getDocs, query, where, setDoc, updateDoc, deleteField, FieldPath, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-1';
 import { UNIDADES_TX, calcularTX, agregadoPublicadoTX } from './transportes.js?v=20261209-1';
 import { buscaIdaVoltaKM } from './km.js?v=20261209-1';
 import { lerParametrosKM } from './dados.js?v=20261209-1';
@@ -50,6 +51,7 @@ export async function lerDadosTX(mes) {
 const refCadastro = () => doc(db, 'transp_parametro', 'cadastro');
 export async function lerCadastroTX() { return (await getDoc(refCadastro())).data()?.apelidos || {}; }
 export async function gravarCadastroTX(novos) {
+  registrarMudanca('transportes', null);
   const atual = await lerCadastroTX(), apelidos = { ...atual };
   for (const [u, m] of Object.entries(novos)) apelidos[u] = { ...(atual[u] || {}), ...m };
   await setDoc(refCadastro(), { apelidos, atualizado: serverTimestamp() });
@@ -57,6 +59,7 @@ export async function gravarCadastroTX(novos) {
 }
 // Edição da lista de nomes: alterar = {U: {NOME NO ARQUIVO: NOME COMPLETO}}; apagar = {U: [NOME NO ARQUIVO]}.
 export async function editarCadastroTX(alterar = {}, apagar = {}) {
+  registrarMudanca('transportes', null);
   const atual = await lerCadastroTX(), apelidos = Object.fromEntries(Object.entries(atual).map(([u, m]) => [u, { ...m }]));
   let n = 0;
   for (const [u, m] of Object.entries(alterar)) for (const [ap, nome] of Object.entries(m)) { (apelidos[u] ??= {})[ap] = nome; n++; }
@@ -88,7 +91,7 @@ export async function gravarAjusteTX(unidade, mes, chaveCarga, valores) {
 }
 
 export async function publicarTX(mes) {
-  await garantirAberto('transportes', mes);
+  await garantirAberto('transportes', mes, { publicar: true });
   const r = await calcularTXAoVivo(mes), ag = agregadoPublicadoTX(r);
   for (const [u, placar] of Object.entries(ag)) {
     await setDoc(doc(db, 'transp_publicado', `${u}_${mes}`), { unidade: u, mes, placar: JSON.stringify(placar), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });

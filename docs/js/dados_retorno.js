@@ -60,7 +60,7 @@ export async function calcularRetornoAoVivo(mes) {
 }
 
 export async function publicarRetorno(mes) {
-  await garantirAberto('retorno', mes);
+  await garantirAberto('retorno', mes, { publicar: true });
   const r = await calcularRetornoAoVivo(mes), ag = agregadoPublicadoRetorno(r);
   for (const [u, placar] of Object.entries(ag)) {
     await setDoc(doc(db, 'retorno_publicado', `${u}_${mes}`), { unidade: u, mes, placar: JSON.stringify(placar), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });

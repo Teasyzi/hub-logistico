@@ -31,13 +31,16 @@ import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js
 import { leitoresPainel } from './dados_painel.js?v=20261209-1';
 import { gravarAjusteTX } from './dados_transportes.js?v=20261209-1';
 import { rotearFechamento, aplicarTravaFechamento } from './fechamento_telas.js?v=20261209-1';
+import { esquecerFechamentos } from './dados_fechamento.js?v=20261209-1';
+import { ouvirVersoes, pararVersoes } from './dados_versoes.js?v=20261209-1';
+import { afetaTela, textoMudancas } from './versoes.js?v=20261209-1';
 
 const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
 const adminNaTela = () => estado.admin && !estado.visualizarComoVisitante;
 const mesAtual = () => new Date().toISOString().slice(0, 7);
 // Toda tela desenhada passa pela trava do fechamento: mês fechado fica só para leitura (admin).
-const html = (h) => { $app.innerHTML = h; aplicarTravaFechamento($app, { hash: location.hash, admin: adminNaTela(), rotear }).catch(() => {}); };
+const html = (h) => { $app.innerHTML = h; sujo = false; pendentes = []; aplicarTravaFechamento($app, { hash: location.hash, admin: adminNaTela(), rotear }).catch(() => {}); };
 const erro = (e) => `<div class="erro">${V.E(e?.message || e)}</div>`;
 const mesP = (s) => (/^\d{4}-\d{2}$/.test(s || '') ? s : null);
 const quandoImportou = (r) => r.em?.toDate ? r.em.toDate().toLocaleString('pt-BR') : '';
@@ -1022,6 +1025,42 @@ async function mesPadrao() {
   return (await D.mesesPublicados())[0] || mesAtual();
 }
 
+
+// ---------------------------------------------------------------- dados que mudaram em outra aba ou computador
+// O admin ouve estado/versoes (um onSnapshot só). Se a mudança afeta a tela aberta: sem nada digitado, a tela se
+// redesenha sozinha no mesmo ponto da rolagem; com algo digitado, aparece a faixa "Atualizar" (não perde a edição).
+let sujo = false, pendentes = [], esperaMudanca = null;
+$app?.addEventListener('input', () => { sujo = true; });
+function rotaAtual() {
+  const p = (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
+  const mesTela = p.find((x) => /^\d{4}-\d{2}$/.test(x)) || p.find((x) => /^\d{4}-\d{2}-\d{2}$/.test(x))?.slice(0, 7) || null;
+  return { p0: p[0] || '', mesTela, anoTela: mesTela ? null : p.find((x) => /^\d{4}$/.test(x)) || null };
+}
+function mudouFora(muds) {
+  esquecerFechamentos();
+  if (!adminNaTela()) return;
+  const r = rotaAtual();
+  if (!afetaTela(muds, r.p0, r)) return;
+  pendentes.push(...muds);
+  clearTimeout(esperaMudanca);
+  esperaMudanca = setTimeout(async () => {
+    const lista = pendentes;
+    if (!lista.length) return;
+    if (!sujo) {
+      const y = window.scrollY;
+      await rotear();
+      window.scrollTo(0, y);
+      const t = document.createElement('div'); t.className = 'aviso aviso-mudanca'; t.setAttribute('role', 'status');
+      t.textContent = `↻ Atualizado: ${textoMudancas(lista)} mudou em outra aba ou computador.`;
+      $app.prepend(t); setTimeout(() => t.remove(), 6000);
+      return;
+    }
+    let f = document.getElementById('avisoMudanca');
+    if (!f) { f = document.createElement('div'); f.id = 'avisoMudanca'; f.className = 'aviso aviso-mudanca'; $app.prepend(f); }
+    f.innerHTML = `↻ <b>${V.E(textoMudancas(lista))}</b> mudou em outra aba ou computador. Salve o que está editando e <button class="btn sec" type="button" id="atualizarMudanca">Atualizar</button>`;
+    f.querySelector('#atualizarMudanca').onclick = () => rotear();
+  }, 1500);
+}
 async function rotear() {
   if (!estado.user) return telaLogin();
   const p = (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
@@ -1133,5 +1172,6 @@ onAuthStateChanged(auth, async (u) => {
   estado.admin = u ? await D.souAdmin(u.uid) : false;
   estado.visualizarComoVisitante = false; estado.rotaAdminAntesDaVisita = null;
   estado.modo = estado.admin ? 'rascunho' : 'publicado';
+  if (estado.admin) ouvirVersoes(mudouFora); else pararVersoes();
   rotear();
 });

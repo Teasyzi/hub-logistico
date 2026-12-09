@@ -8,6 +8,7 @@
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-1';
 import { aplicarKPI, editarKPI, autoDoMesKPI, efetivoKPI } from './kpi.js?v=20261209-1';
 import { calcularAoVivo, calcularKMAoVivo } from './dados.js?v=20261209-1';
 import { calcularPerdasAoVivo } from './dados_perdas.js?v=20261209-1';
@@ -77,6 +78,7 @@ export async function calcularAutomaticoKPI(mes) {
 
 // Recalcula e grava em "auto" (botão ↻ e antes de publicar). Devolve {n, falhas}.
 export async function atualizarAutomaticoKPI(mes) {
+  registrarMudanca('kpi', mes);
   const a = await calcularAutomaticoKPI(mes);
   await setDoc(refDados(mes), { mes, auto: JSON.stringify(a.valores), autoOrigem: JSON.stringify(a.origem), autoFalhas: a.falhas, autoEm: serverTimestamp() }, { merge: true });
   return { n: Object.keys(a.valores).length, falhas: a.falhas };
@@ -85,7 +87,7 @@ export async function atualizarAutomaticoKPI(mes) {
 // Publicar sempre recalcula o automático antes, para não publicar números velhos. Devolve as fontes que falharam
 // (os números delas ficam os últimos gravados).
 export async function publicarKPI(mes) {
-  await garantirAberto('kpi', mes);
+  await garantirAberto('kpi', mes, { publicar: true });
   const { falhas } = await atualizarAutomaticoKPI(mes);
   const x = await lerEfetivoKPI(mes);
   await setDoc(refPub(mes), { mes, valores: JSON.stringify(x.valores), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });

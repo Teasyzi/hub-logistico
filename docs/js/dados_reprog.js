@@ -11,6 +11,7 @@ import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { REVENDAS_RP, compactarDiaRP, expandirClientesRP, resumoRP } from './reprog.js?v=20261209-1';
 import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-1';
 
 const J = (s, d = {}) => (s ? JSON.parse(s) : d);
 const refDia = (u, dia) => doc(db, 'rp_dia', `${u}_${dia}`);
@@ -78,6 +79,7 @@ export async function diaAnteriorRP(u, dia, indice = null) {
 
 // ---------------------------------------------------------------- cadastro (base)
 export async function gravarBaseRP(u, base, { arquivo, dataBase }) {
+  registrarMudanca('reprog', null);
   const clis = Object.keys(base.clientes), partes = Math.max(1, Math.ceil(clis.length / POR_PARTE));
   for (let k = 0; k < partes; k++) {
     const pedaco = Object.fromEntries(clis.slice(k * POR_PARTE, (k + 1) * POR_PARTE).map((c) => [c, base.clientes[c]]));
@@ -103,7 +105,7 @@ export function esquecerBaseRP() { cacheBase.clear(); }
 
 // ---------------------------------------------------------------- publicação
 export async function publicarRP(u, dia) {
-  await garantirAberto('reprog', dia);
+  await garantirAberto('reprog', dia, { publicar: true });
   const x = await lerDiaRP(u, dia);
   if (!x) throw new Error(`Sem dados de ${REVENDAS_RP[u]} em ${dia}.`);
   const r = resumoRP(x, await lerBaseRP(u), await diaAnteriorRP(u, dia));

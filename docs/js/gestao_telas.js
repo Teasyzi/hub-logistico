@@ -152,15 +152,18 @@ async function topoGV(ctx, aba, ano, titulo, comAno = true) {
 }
 const status = (data) => { const el = document.getElementById('statusAtualizacao'); if (el) el.textContent = data ? `Última atualização: ${data.toLocaleString('pt-BR')}` : 'Última atualização ainda não registrada'; };
 
-// Rascunho: abrir a tela calcula o mês atual e o anterior com os outros acompanhamentos, só para mostrar (não grava).
+// Rascunho: abrir a tela calcula com os outros acompanhamentos, só para mostrar (não grava), o mês atual, o anterior
+// e qualquer mês em que uma fonte (Montagem, KM, 1x1, Perdas, KPI…) mudou depois do último ↻ gravado (versões).
 // Gravar fica para o ↻ Atualizar do Hub e para o Publicar, que sempre recalcula antes. Cálculo guardado por 1 minuto.
 const autoCache = new Map();
+// Dado mudou (nesta aba ou em outra): o cálculo guardado não vale mais.
+window.addEventListener('hub:mudou', () => autoCache.clear());
 async function autoAoAbrir(ano) {
   const c = autoCache.get(ano);
   if (c && Date.now() - c.em < 60000) return c.a;
-  const hoje = new Date(), mAt = hoje.getFullYear() === +ano ? hoje.getMonth() + 1 : null;
-  if (!mAt) return null;
-  const a = await G.calcularAutomaticoGV(ano, [mAt - 1, mAt].filter((m) => m >= 1));
+  const meses = await G.mesesParaRecalcularGV(ano);
+  if (!meses.length) return null;
+  const a = await G.calcularAutomaticoGV(ano, meses);
   autoCache.set(ano, { a, em: Date.now() });
   return a;
 }

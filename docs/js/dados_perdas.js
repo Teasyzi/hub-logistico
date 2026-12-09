@@ -8,6 +8,7 @@
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-1';
 import { calcularPerdas, agregadoPublicadoPerdas, DLS_PERDAS } from './perdas.js?v=20261209-1';
 import { calcularAoVivo } from './dados.js?v=20261209-1';
 
@@ -22,6 +23,7 @@ export async function lerBasesProdutosPerdas() {
 }
 // O cadastro novo completa o que já existe (o mesmo produto é atualizado; os outros ficam).
 export async function gravarBaseProdutosPerdas(dl, base) {
+  registrarMudanca('perdas', null);
   if (!DLS_PERDAS[dl]) throw new Error('Não sei de qual DL é o cadastro de produtos: o arquivo precisa ter o nome "Barreiras" ou "Juazeiro".');
   const atual = (await getDoc(refPar(`produtos_${dl}`))).data() || vazio();
   const novo = { solar: { ...(atual.solar || {}), ...(base.solar || {}) }, produtos: { ...(atual.produtos || {}), ...(base.produtos || {}) } };
@@ -35,6 +37,7 @@ export async function lerReferenciaProdutosPerdas() {
   return d?.itens ? { itens: JSON.parse(d.itens), arquivo: d.arquivo || '', atualizado: d.atualizado?.toDate?.() || null } : { itens: null };
 }
 export async function gravarReferenciaProdutosPerdas(itens, arquivo) {
+  registrarMudanca('perdas', null);
   await setDoc(refPar('referencia'), { itens: JSON.stringify(itens), arquivo, n: Object.keys(itens).length, atualizado: serverTimestamp() });
   return Object.keys(itens).length;
 }
@@ -94,7 +97,7 @@ export async function calcularPerdasAoVivo(mes) {
 }
 
 export async function publicarPerdas(mes) {
-  await garantirAberto('perdas', mes);
+  await garantirAberto('perdas', mes, { publicar: true });
   const r = await calcularPerdasAoVivo(mes), ag = agregadoPublicadoPerdas(r);
   for (const [c, placar] of Object.entries(ag)) {
     await setDoc(doc(db, 'perdas_publicado', `${c}_${mes}`), { dl: c, mes, placar: JSON.stringify(placar), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });

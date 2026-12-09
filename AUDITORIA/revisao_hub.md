@@ -115,3 +115,16 @@ Num computador com Python e com o `hub.ini` configurado:
     - Montadores: dias sem lista, por base.
   - **Mês seguinte:** a tela mostra a tarifa e a meta de reprogramação da Montagem que ainda faltam no próximo mês, com o botão **Levar para …** (só preenche o que está vazio; a origem fica "mês anterior"). O CPK do KM já passava sozinho.
   - Teste: `code/tests_js/fechamento.test.html` (46).
+- **2026-12-09 · Dados que mudam propagam entre os acompanhamentos (pilar 1).**
+  - **Versões** (`versoes.js`, `dados_versoes.js`, documento `estado/versoes`, só admin; as regras não mudam):
+    - Toda gravação de dados marca a hora da mudança por acompanhamento e mês. Passam por `garantirAberto`: importar, editar, ajustes, parâmetros. Publicar não conta como mudança.
+    - Cadastros (motoristas do 1x1, base do KM, produtos do Fill rate e das Perdas, montadores, base do REPROG) marcam "todos os meses".
+  - **Aviso na tela:**
+    - O admin ouve esse documento com um `onSnapshot` só. Quando outra aba ou outro computador muda um dado que entra na tela aberta (o próprio acompanhamento ou um de que ele depende, no mesmo mês), a tela se redesenha sozinha no mesmo ponto da rolagem.
+    - Se houver algo digitado, aparece a faixa "… mudou em outra aba ou computador · Atualizar", para não perder a edição.
+    - Central, Agenda, Fechamento e Painel reagem a qualquer mudança.
+  - **KPI e Gestão à vista:**
+    - O cálculo automático guardado por 1 minuto é descartado a cada mudança.
+    - A Gestão recalcula, ao abrir e ao publicar, também os meses antigos em que uma fonte mudou depois do último ↻. Antes, só o mês atual e o anterior.
+  - **Não feito, de propósito:** juntar as rotas N/S num documento único e unificar os cadastros de motoristas. Isso exige migrar dados de produção. Hoje as duas leituras já se reconciliam na hora de ler (`rotas_ns.js`), então a fonte efetiva é uma só.
+  - Teste: `code/tests_js/versoes.test.html` (19).

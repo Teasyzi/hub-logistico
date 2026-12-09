@@ -7,6 +7,7 @@
 import { db, auth } from './firebase.js';
 import { collection, doc, getDoc, getDocs, query, where, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-1';
 import { UNIDADES_FR, calcularFR, calcularUnidadeFR, resumoMesFR, compactar, descompactar, agregadoPublicadoFR, lerAgregadoFR, chaveProduto } from './fillrate.js?v=20261209-1';
 
 const refDados = (u, mes) => doc(db, 'fr_dados', `${u}_${mes}`);
@@ -19,6 +20,7 @@ export async function lerCadastroFR() {
   return d ? { mapa: JSON.parse(d.mapa || '{}'), manual: JSON.parse(d.manual || '{}'), n: d.n, arquivo: d.arquivo, atualizado: d.atualizado?.toDate?.() || null } : { mapa: {}, manual: {}, n: 0 };
 }
 export async function gravarCadastroFR(mapa, arquivo) {
+  registrarMudanca('fillrate', null);
   const atual = (await lerCadastroFR()).mapa, novo = { ...atual, ...mapa }, n = Object.keys(novo).length;
   await setDoc(refCadastro(), { mapa: JSON.stringify(novo), n, arquivo, atualizado: serverTimestamp() }, { merge: true });
   return n;
@@ -26,6 +28,7 @@ export async function gravarCadastroFR(mapa, arquivo) {
 // Código editado à mão (lápis no detalhe): vale por cima do cadastro e não é apagado ao reimportar o cadastro.
 // Código vazio = volta a valer o do cadastro. Devolve o código que passa a valer.
 export async function gravarCodigoManualFR(prod, cod) {
+  registrarMudanca('fillrate', null);
   const c = await lerCadastroFR(), k = chaveProduto(prod), v = String(cod ?? '').trim();
   if (v) c.manual[k] = v; else delete c.manual[k];
   await setDoc(refCadastro(), { manual: JSON.stringify(c.manual), atualizado: serverTimestamp() }, { merge: true });
@@ -73,7 +76,7 @@ export async function calcularFRMeses(meses) {
 }
 
 export async function publicarFR(mes) {
-  await garantirAberto('fillrate', mes);
+  await garantirAberto('fillrate', mes, { publicar: true });
   const r = await calcularFRAoVivo(mes), ag = agregadoPublicadoFR(r);
   for (const [u, placar] of Object.entries(ag)) {
     await setDoc(doc(db, 'fr_publicado', `${u}_${mes}`), { unidade: u, mes, placar: JSON.stringify(placar), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });

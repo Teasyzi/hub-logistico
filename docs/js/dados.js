@@ -17,6 +17,7 @@ import { placarPES } from './pes.js?v=20261209-1';
 import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261209-1';
 import { lerVinculoTX } from './dados_rotas_ns.js?v=20261209-1';
 import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-1';
 import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-1';
 import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261209-1';
 
@@ -224,7 +225,7 @@ export async function mesesComDados() {
 }
 
 export async function publicar(mes) {
-  await garantirAberto('montagem', mes);
+  await garantirAberto('montagem', mes, { publicar: true });
   for (const c of Object.keys(UNIDADES)) {
     const { resultado, motivos: mot } = await calcularAoVivo(c, mes);
     await setDoc(doc(db, 'publicado', `${c}_${mes}`), {
@@ -277,7 +278,7 @@ export async function placarAoVivo(centro, mes) {
 }
 
 export async function publicarPES(mes) {
-  await garantirAberto('pes', mes);
+  await garantirAberto('pes', mes, { publicar: true });
   for (const c of Object.keys(UNIDADES)) {
     const placar = await placarAoVivo(c, mes);
     await setDoc(doc(db, 'pes_publicado', `${c}_${mes}`), {
@@ -358,9 +359,11 @@ export async function gravarAjustesKM(unidade, mes, ajustes, secoes) {
 const refBaseKM = (unidade) => doc(db, 'km_parametro', `${unidade}_base`);
 export async function lerBaseKM(unidade) { return (await getDoc(refBaseKM(unidade))).data()?.valores || {}; }
 export async function gravarBaseKM(unidade, valores) {
+  registrarMudanca('km', null);
   await setDoc(refBaseKM(unidade), { unidade, mes: 'base', valores, atualizado: serverTimestamp() });
 }
 export async function gravarTabelasKM(tabelas) {
+  registrarMudanca('km', null);
   let n = 0;
   for (const [c, t] of Object.entries(tabelas || {})) {
     const nMot = new Set([...Object.keys(t.areas || {}), ...Object.keys(t.idaVolta || {}), ...(t.cadastro || [])]).size;
@@ -461,7 +464,7 @@ export async function calcularKMAoVivo(mes) {
 }
 
 export async function publicarKM(mes) {
-  await garantirAberto('km', mes);
+  await garantirAberto('km', mes, { publicar: true });
   const resultado = await calcularKMAoVivo(mes), agregado = agregadoPublicado(resultado);
   if (!Object.values(resultado.unidades).some((u) => u.temDados)) throw new Error('Não há dados de KM importados para publicar neste mês.');
   for (const [c, placar] of Object.entries(agregado)) {
@@ -474,7 +477,7 @@ export async function publicarKM(mes) {
 
 // Mês fechado antes do Hub: publica o placar lido da planilha oficial (km_planilha.js) em vez do cálculo do Hub.
 export async function publicarKMPlanilha(mes, placares, arquivo) {
-  await garantirAberto('km', mes);
+  await garantirAberto('km', mes, { publicar: true });
   for (const [c, placar] of Object.entries(placares)) {
     await setDoc(doc(db, 'km_publicado', `${c}_${mes}`), { unidade: c, mes, placar: JSON.stringify(placar), fonte: 'planilha', arquivo: arquivo || null, publicadoEm: serverTimestamp() });
   }
@@ -498,6 +501,7 @@ export async function mesesKMPublicados() {
 //   cargas_publicado/{AAAA-MM-DD}  {data, resultado (JSON, sem razão social), publicadoEm, por}
 //   meta/publicacoes_cargas        {datas:[...]}
 export async function gravarCargas(foto) {
+  registrarMudanca('cargas', null);
   const tam = JSON.stringify(foto).length;
   if (tam > 900000) throw new Error(`A foto do dia ficou grande demais para o banco (${Math.round(tam / 1024)} KB). Confira se o export do BI é só do mês.`);
   await setDoc(doc(db, 'cargas_dados', foto.data), { ...foto, atualizado: serverTimestamp(), por: auth.currentUser?.email || null });

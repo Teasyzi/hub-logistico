@@ -15,6 +15,8 @@ import { calcularAoVivo } from './dados.js?v=20261209-1';
 import { calcularKMAoVivo } from './dados.js?v=20261209-1';
 import { calcularPerdasAoVivo } from './dados_perdas.js?v=20261209-1';
 import { calcularTXAoVivo } from './dados_transportes.js?v=20261209-1';
+import { lerVersoes } from './dados_versoes.js?v=20261209-1';
+import { fontesDe, mesesDesatualizados } from './versoes.js?v=20261209-1';
 
 const refDados = (u, ano) => doc(db, 'gav_dados', `${u}_${ano}`);
 const refPub = (u, ano) => doc(db, 'gav_publicado', `${u}_${ano}`);
@@ -130,8 +132,8 @@ export async function lerAnosGV(u, ano, publicado = false) {
 // Publicar recalcula antes o automático do mês atual e do anterior (os meses que ainda mudam), para não publicar
 // números velhos. Devolve as fontes que falharam (os números delas ficam os últimos gravados).
 export async function publicarGV(ano) {
-  const hoje = new Date(), mAt = hoje.getFullYear() === +ano ? hoje.getMonth() + 1 : null;
-  const { falhas } = mAt ? await atualizarAutomaticoGV(ano, [mAt - 1, mAt].filter((m) => m >= 1)) : { falhas: [] };
+  const meses = await mesesParaRecalcularGV(ano);
+  const { falhas } = meses.length ? await atualizarAutomaticoGV(ano, meses) : { falhas: [] };
   for (const u of Object.keys(UNIDADES_GV)) {
     const x = await lerEfetivoGV(u, ano);
     await setDoc(refPub(u, ano), { unidade: u, ano: +ano, valores: JSON.stringify(x.valores), publicadoEm: serverTimestamp(), por: auth.currentUser?.email || null });
@@ -147,3 +149,15 @@ export async function lerPublicadoGV(u, ano) {
   return d ? { valores: J(d.valores), origem: {}, atualizado: d.publicadoEm?.toDate?.() || null } : null;
 }
 export async function anosPublicadosGV() { return (await getDoc(refMeta())).data()?.anos || []; }
+
+// Meses (1–12) a recalcular: o atual e o anterior (ano corrente) e todo mês em que uma fonte da Gestão mudou depois
+// do último automático gravado (versões em estado/versoes). Ano passado: só os que mudaram.
+export async function mesesParaRecalcularGV(ano, hoje = new Date()) {
+  const mAt = hoje.getFullYear() === +ano ? hoje.getMonth() + 1 : hoje.getFullYear() > +ano ? 13 : null;
+  if (!mAt) return [];
+  const [vers, docs] = await Promise.all([lerVersoes().catch(() => ({})), Promise.all(Object.keys(UNIDADES_GV).map((u) => lerAnoGV(u, ano)))]);
+  const autoEm = Math.min(...docs.map((d) => d.autoEm?.getTime?.() || 0));
+  const todos = Array.from({ length: Math.min(mAt, 12) }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
+  const velhos = mesesDesatualizados(vers, [...fontesDe('gestao')].filter((f) => f !== 'gestao'), autoEm, todos).map((m) => +m.slice(5, 7));
+  return [...new Set([...(mAt <= 12 ? [mAt - 1, mAt] : []), ...velhos])].filter((m) => m >= 1 && m <= 12).sort((a, b) => a - b);
+}

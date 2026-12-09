@@ -114,6 +114,8 @@ const status = (data) => { const el = document.getElementById('statusAtualizacao
 // mostrar (não grava nada). Gravar fica para o ↻ Atualizar do Hub e para o Publicar, que sempre recalcula antes.
 // Guarda o cálculo por 1 minuto, para a tela não recalcular tudo a cada edição.
 const autoCache = new Map();
+// Dado mudou (nesta aba ou em outra): o cálculo guardado não vale mais.
+window.addEventListener('hub:mudou', () => autoCache.clear());
 async function autoAoAbrir(mes) {
   const c = autoCache.get(mes);
   if (c && Date.now() - c.em < 60000) return c.a;

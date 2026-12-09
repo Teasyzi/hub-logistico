@@ -9,6 +9,7 @@ import {
   collection, doc, getDoc, getDocs, query, where, writeBatch, setDoc,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-1';
 
 const LOTE = 400;
 // O Firestore recusa "undefined": tira os campos vazios antes de gravar.
@@ -21,6 +22,7 @@ export async function lerCadastroMontadores() {
 
 // Substitui o cadastro inteiro (planilha oficial) ou acrescenta pessoas (novatos confirmados).
 export async function gravarCadastroMontadores(pessoas, substituir, origem) {
+  registrarMudanca('montadores', null);
   const atuais = substituir ? (await getDocs(collection(db, 'mont_cadastro'))).docs.map((d) => d.id) : [];
   const novos = new Set(pessoas.map((p) => p.pessoa));
   const apagar = atuais.filter((id) => !novos.has(id));

@@ -263,3 +263,6 @@ a.fech-selo:hover{outline:1px solid var(--good)}
 .fech-faixa{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.fech-faixa .btn{padding:3px 12px}
 .travado{opacity:.55;cursor:not-allowed}
 .confirma-tela{margin:8px 0}.confirma-tela .confirma-txt{white-space:normal}.confirma-tela p{margin:8px 0 0}
+
+/* Aviso de dados que mudaram em outra aba ou computador (pilar 1): fica visível ao rolar. */
+.aviso-mudanca{position:sticky;top:0;z-index:5}

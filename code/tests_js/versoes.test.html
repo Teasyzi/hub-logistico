@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Testes: versões dos dados (aviso de mudança)</title>
+<!-- Abrir servido por HTTP a partir da raiz do repo (code/tools/servir.ps1). Só cálculo puro; não grava nada. -->
+<link rel="stylesheet" href="../../docs/css/hub.css">
+<body>
+<main><ul id="r"></ul><p id="fim">rodando…</p></main>
+<script type="module">
+const $r = document.getElementById('r');
+let ok_ = 0, falhas = 0;
+const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <code>${extra}</code>`}</li>`); };
+try {
+  const V = await import('../../docs/js/versoes.js?v=20261209-1');
+  ok('chaves: datas viram meses', V.chavesDe(['2026-11-03', '2026-11-30', '2026-12-01']).join() === '2026-11,2026-12');
+  ok('chaves: sem mês = cadastro (*)', V.chavesDe(null).join() === '*' && V.chavesDe([]).join() === '*');
+  const antes = { km: { '2026-11': 10 }, transportes: { '*': 5 } };
+  const depois = { km: { '2026-11': 20, '2026-10': 3 }, transportes: { '*': 5 }, perdas: { '2026-11': 15 } };
+  const m = V.mudancasEntre(antes, depois);
+  ok('mudanças: só o que ficou mais novo', m.map((x) => `${x.id}:${x.mes}`).join() === 'km:2026-10,perdas:2026-11,km:2026-11', JSON.stringify(m));
+  ok('mudanças: nada mudou', V.mudancasEntre(depois, depois).length === 0);
+  ok('fontes do KPI em cadeia', [...V.fontesDe('kpi')].sort().join() === 'fillrate,km,kpi,montagem,perdas,retorno,transportes');
+  ok('fontes da Gestão incluem o KPI e o que o alimenta', V.fontesDe('gestao').has('kpi') && V.fontesDe('gestao').has('fillrate'));
+  const km11 = [{ id: 'km', mes: '2026-11', em: 1 }];
+  ok('KM de nov afeta a tela do KM de nov', V.afetaTela(km11, 'km', { mesTela: '2026-11' }));
+  ok('KM de nov não afeta o KM de out', !V.afetaTela(km11, 'km', { mesTela: '2026-10' }));
+  ok('KM afeta o 1x1 (depende do KM)', V.afetaTela(km11, 'transportes', { mesTela: '2026-11' }));
+  ok('KM não afeta o Fill rate', !V.afetaTela(km11, 'fillrate', { mesTela: '2026-11' }));
+  ok('KM afeta a Gestão do ano', V.afetaTela(km11, 'gestao', { anoTela: '2026' }) && !V.afetaTela(km11, 'gestao', { anoTela: '2025' }));
+  ok('cadastro afeta todos os meses', V.afetaTela([{ id: 'transportes', mes: '*', em: 1 }], 'transportes', { mesTela: '2026-03' }));
+  ok('tela sem mês (importar) é afetada', V.afetaTela(km11, 'km', {}));
+  ok('Central, Agenda e Fechamento: qualquer mudança', ['central', 'agenda', 'fechamento', ''].every((p) => V.afetaTela(km11, p)));
+  ok('tela fora do fechamento (ex.: Cargas) não é afetada pelo KM', !V.afetaTela(km11, 'cargas', { mesTela: '2026-11' }));
+  const vers = { km: { '2026-10': 50 }, montagem: { '2026-11': 200 }, transportes: { '*': 10 } };
+  ok('meses desatualizados: fonte mudou depois do automático', V.mesesDesatualizados(vers, ['km', 'montagem'], 100, ['2026-10', '2026-11']).join() === '2026-11');
+  ok('meses desatualizados: cadastro vale para todos', V.mesesDesatualizados(vers, ['transportes'], 5, ['2026-10', '2026-11']).join() === '2026-10,2026-11');
+  ok('meses desatualizados: nada novo', V.mesesDesatualizados(vers, ['km', 'montagem', 'transportes'], 300, ['2026-10', '2026-11']).length === 0);
+  ok('texto da mudança', V.textoMudancas([{ id: 'km', mes: '2026-11' }, { id: 'km', mes: '2026-10' }, { id: 'transportes', mes: '*' }]) === 'KM (nov/2026, out/2026), 1x1 (cadastro)');
+} catch (e) { falhas++; $r.insertAdjacentHTML('beforeend', `<li>✕ ERRO ${e.message}<pre>${e.stack}</pre></li>`); }
+document.getElementById('fim').textContent = `${ok_} ok · ${falhas} falha(s)`;
+</script>
