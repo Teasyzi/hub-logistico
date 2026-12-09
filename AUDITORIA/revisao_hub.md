@@ -184,3 +184,8 @@ Num computador com Python e com o `hub.ini` configurado:
     - Listagem importada antes desta versão: sai só uma linha de total com fórmulas (soma de volume, valor, km e km anterior; consumo = km/volume). Reimportar a listagem traz o quadro inteiro.
   - Conferido com a planilha de outubro: as 17 linhas finais saem iguais. Só três células que o colar deixou como texto saem como número, com o mesmo valor.
   - Testes: `km_listagem.test.html` (35), `km_export.test.html` (25).
+- **2026-12-09 · Exportação do KM: motorista editado no Hub.** Antes, a coluna MOTORISTA (F) do Planejado levava o nome que veio no relatório. Assim, uma rota do Sul que chegou como EXTRA e foi trocada no Hub saía como EXTRA. Agora:
+  - F leva o nome editado.
+  - Em Norte, Sul e Juazeiro, Q (nome completo) leva o nome do cadastro como valor, só nas rotas editadas. O nome escolhido pode não estar entre os apelidos da Planilha1, e a fórmula PROCV daria #N/D.
+  - Nas rotas sem edição, nada muda.
+  - Teste: `km_export.test.html` (+2).

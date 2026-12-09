@@ -10,7 +10,7 @@
 import {
   abrirModeloXlsm, lerAbaXlsm, definirNumeroSeExistirXlsm, definirNumeroCriandoXlsm, definirTextoSeExistirXlsm, baixarModeloXlsm,
   preencherTabelaXlsm, restaurarFormulasLinhaXlsm, removerNotasXlsm, aparTextosXlsm, definirFormulaCriandoXlsm,
-} from './xlsm.js?v=20261209-5';
+} from './xlsm.js?v=20261209-6';
 
 export const serialExcel = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86400000);
 const colunaDia = (dia) => {
@@ -34,14 +34,17 @@ const AJUSTE = 'AJUSTE DO HUB';
 const vazioSeNulo = (v) => (v == null ? '' : v);
 const colunasResumo = (r) => ({ C: r.carga, D: r.veiculo || r.placa, E: vazioSeNulo(r.cracha), F: r.motoristaRelatorio || r.motorista, G: r.rota,
   H: vazioSeNulo(r.entregas), I: vazioSeNulo(r.volume), J: vazioSeNulo(r.cubos), K: vazioSeNulo(r.capCubos) });
-const linhaNS = (r) => ({ B: serialExcel(r.data), C: r.rota, D: r.placa, E: num(r.veiculo), F: r.motoristaRelatorio || r.motorista, G: r.km, I: r.ida });
+// Motorista editado no Hub (ex.: EXTRA trocado por um nome): F leva o nome escolhido e Q (nome completo, fórmula PROCV na
+// Planilha1) leva o nome do cadastro como valor, porque o nome escolhido pode não estar na coluna de apelidos da Planilha1.
+const nomeEditado = (r) => (r.motoristaEditado ? { Q: r.motorista } : {});
+const linhaNS = (r) => ({ B: serialExcel(r.data), C: r.rota, D: r.placa, E: num(r.veiculo), F: r.motoristaRelatorio || r.motorista, G: r.km, I: r.ida, ...nomeEditado(r) });
 export const ABAS_KM = {
   NORTE: { aba: 'Planejado Norte', custo: 'CB NORTE', local: 'MATRIZ', cpk: 'AZ3', colunas: 'A B C D E F G H I J K L M N O P Q R', linha: linhaNS },
   SUL: { aba: 'Planejado Sul', custo: 'CB SUL', local: 'FILIAL II', cpk: 'AZ4', colunas: 'A B C D E F G H I J K L M N O P Q R', linha: linhaNS },
   CBAR: { aba: 'Planejado Barreiras', custo: 'CB BAHIA', local: 'FILIAL I', cpk: 'AZ5', colunas: 'A B C D E F G H I J K L M N O P Q R S T U',
     linha: (r) => ({ B: serialExcel(r.data), ...colunasResumo(r), L: r.km, O: r.ida }) },
   CCRT: { aba: 'Planejado Juazeiro', custo: 'CB JUAZEIRO', local: 'FILIAL III', cpk: 'AZ6', colunas: 'A B C D E F G H I J K L M N O P Q', semFormula: ['M', 'N', 'O'],
-    linha: (r) => ({ B: serialExcel(r.data), ...colunasResumo(r), L: r.km + r.ida }) },
+    linha: (r) => ({ B: serialExcel(r.data), ...colunasResumo(r), L: r.km + r.ida, ...nomeEditado(r) }) },
 };
 const ajustePlanejado = (c, a) => ABAS_KM[c].linha({ data: a.data, rota: AJUSTE, carga: AJUSTE, placa: '', veiculo: '', motorista: AJUSTE, km: a.planejado, ida: 0 });
 

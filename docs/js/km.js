@@ -1,6 +1,6 @@
 // Cálculo puro do acompanhamento KM planejado × realizado.
-import { diasDoMes } from './calc.js?v=20261209-5';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-5';
+import { diasDoMes } from './calc.js?v=20261209-6';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-6';
 
 export const UNIDADES_KM = {
   NORTE: { nome: 'CB Norte', local: 'MATRIZ', cor: 1 },
@@ -315,11 +315,12 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
     // Linhas que formam o planejado e o realizado de cada dia, para a exportação preencher as abas de dados da
     // planilha (Planejado …, Consulta) e as fórmulas dela darem os mesmos números do Hub. Só admin (não vai no publicado).
     const linhasPlanilha = {
-      // rotas, por data: o que veio da montagem/Resumo (motoristaRelatorio = nome como no relatório; motorista = nome do
+      // rotas, por data: o que veio da montagem/Resumo (motoristaRelatorio = nome como no relatório ou o que o
+      // admin escolheu ao editar a rota (motoristaEditado), no lugar de EXTRA/FRETE…; motorista = nome do
       // cadastro). Sem o nº do veículo (TAG) na rota, vale o da listagem de abastecimentos para a mesma placa.
       rotas: rs.filter((r) => porDia[r.data]).sort((a, b) => a.data.localeCompare(b.data)).map((r) => ({ data: r.data, rota: r.area || r.carga || '', carga: r.carga || '', placa: r.placa || '',
         veiculo: r.veiculo || veiculoDaPlaca.get(chavePlaca(r.placa)) || '',
-        motorista: nomeMotoristaKM(r, busca) || r.motorista || '', motoristaRelatorio: r.motoristaOriginal ?? r.motorista ?? '', km: Number(r.km) || 0, ida: idaDe.get(r) || 0,
+        motorista: nomeMotoristaKM(r, busca) || r.motorista || '', motoristaRelatorio: r.motorista ?? r.motoristaOriginal ?? '', motoristaEditado: r.motoristaOriginal != null && r.motorista !== r.motoristaOriginal, km: Number(r.km) || 0, ida: idaDe.get(r) || 0,
         ...Object.fromEntries(['cracha', 'entregas', 'volume', 'cubos', 'capCubos'].filter((k) => r[k] != null).map((k) => [k, r[k]])) })),
       // abastecimentos: a linha da listagem (as colunas que a importação guardou).
       abastecimentos: as.filter((a) => porDia[a.data]).map(linhaListagem),

@@ -6,8 +6,8 @@
 //   BARREIRAS / JUAZEIRO: DATA · MOTORISTAS · POSSÍVEIS +5% · AJUDANTES · CUBAGEM · OBSERVAÇÃO (B:G)
 // As colunas D:F (placa, código e motorista da montagem) ficam agrupadas, como na planilha, mas visíveis.
 // As abas levam só o nome da unidade (a planilha oficial tem o nome do supervisor).
-import { UNIDADES_TX, META_CUB_TX, DAS_TX } from './transportes.js?v=20261209-5';
-import { ESTILOS_PART, TEMA_PART } from './modelo_particularidades.js?v=20261209-5';
+import { UNIDADES_TX, META_CUB_TX, DAS_TX } from './transportes.js?v=20261209-6';
+import { ESTILOS_PART, TEMA_PART } from './modelo_particularidades.js?v=20261209-6';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const serie = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86400000);

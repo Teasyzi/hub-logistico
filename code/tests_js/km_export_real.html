@@ -11,9 +11,9 @@
 <script type="module">
 const q = new URLSearchParams(location.search), out = [];
 try {
-  const I = await import('../../docs/js/importar.js?v=20261209-5');
-  const K = await import('../../docs/js/km.js?v=20261209-5');
-  const EK = await import('../../docs/js/exportar_km.js?v=20261209-5');
+  const I = await import('../../docs/js/importar.js?v=20261209-6');
+  const K = await import('../../docs/js/km.js?v=20261209-6');
+  const EK = await import('../../docs/js/exportar_km.js?v=20261209-6');
   const mes = q.get('mes') || '2026-10';
   const arq = await (await fetch(q.get('arq'), { cache: 'reload' })).blob();
   const wb = XLSX.read(await arq.arrayBuffer(), { cellDates: false });
