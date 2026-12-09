@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testes: tabelas longas e salvar fixo (layout)</title>
+<!-- Abrir servido por HTTP a partir da raiz do repo. Dados sintéticos. ?ver=1 deixa a tela de exemplo embaixo. -->
+<link rel="stylesheet" href="../../docs/css/hub.css">
+<body>
+<main><ul id="r"></ul><p id="fim">rodando…</p><div id="tela"></div></main>
+<script type="module">
+const $r = document.getElementById('r');
+let ok_ = 0, falhas = 0;
+const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <code>${extra}</code>`}</li>`); };
+try {
+  const V = await import('../../docs/js/views.js?v=20261209-1');
+  const linhas = (n, cols = 6) => Array.from({ length: n }, (_, i) => `<tr><td>${String(i + 1).padStart(2, '0')}/11</td>${Array.from({ length: cols }, (_, j) => `<td><input class="mot" value="${i * j}"></td>`).join('')}</tr>`).join('');
+  const tabela = (n, cols, extra = '') => `<div class="tw ${extra}"><table><thead><tr><th class="t">Dia</th>${Array.from({ length: cols }, (_, j) => `<th>Coluna ${j + 1}</th>`).join('')}</tr></thead><tbody>${linhas(n, cols)}</tbody><tfoot><tr><td>Total</td>${Array.from({ length: cols }, () => '<td>0</td>').join('')}</tr></tfoot></table></div>`;
+  const tela = document.getElementById('tela');
+  tela.innerHTML = `<h2>Exemplo: mês inteiro</h2>${tabela(31, 6)}<h2>Curta</h2>${tabela(5, 3)}<div class="rp-lista">${tabela(40, 3)}</div><h2>Larga</h2>${tabela(31, 30)}
+<p><button class="btn" id="salvarRotas">Salvar ajustes</button> <button class="btn sec" id="salvarOutro">Outro</button></p><p><button class="btn" id="salvarSegundo">Salvar 2</button></p>
+<details><summary>x</summary><p><button id="salvarDentro">Salvar</button></p></details>`;
+  V.ajustarTabelas(tela);
+  const tws = tela.querySelectorAll(':scope > .tw');
+  ok('31 linhas: rolagem própria', tws[0].classList.contains('rolagem'));
+  ok('5 linhas: sem rolagem', !tws[1].classList.contains('rolagem'));
+  ok('lista que já rola (REPROG) fica como está', !tela.querySelector('.rp-lista .tw').classList.contains('rolagem'));
+  ok('tabela larga: primeira coluna fixa', tws[2].classList.contains('rolagem-x'));
+  const cs = getComputedStyle(tws[0]);
+  ok('rolagem: altura máxima e overflow', cs.overflowY === 'auto' && cs.maxHeight !== 'none', `${cs.overflowY} ${cs.maxHeight}`);
+  ok('cabeçalho e totais fixos', getComputedStyle(tws[0].querySelector('thead')).position === 'sticky' && getComputedStyle(tws[0].querySelector('tfoot')).position === 'sticky');
+  tws[0].scrollTop = 300;
+  const th = tws[0].querySelector('thead').getBoundingClientRect().top, caixa = tws[0].getBoundingClientRect().top;
+  ok('rolando a tabela, o cabeçalho continua no topo', tws[0].scrollTop > 0 && Math.abs(th - caixa) < 3, `${th} ${caixa}`);
+  ok('salvar preso no rodapé (um por bloco)', document.getElementById('salvarRotas').parentElement.classList.contains('barra-salvar') && !document.getElementById('salvarSegundo').parentElement.classList.contains('barra-salvar'));
+  ok('salvar dentro de detalhes não prende', !document.getElementById('salvarDentro').parentElement.classList.contains('barra-salvar'));
+  ok('sem raiz não quebra', (V.ajustarTabelas(null), true));
+  tws[0].scrollTop = 0;
+  if (new URLSearchParams(location.search).get('ver') !== '1') tela.remove();
+} catch (e) { falhas++; $r.insertAdjacentHTML('beforeend', `<li>✕ ERRO ${e.message}<pre>${e.stack}</pre></li>`); }
+document.getElementById('fim').textContent = `${ok_} ok · ${falhas} falha(s)`;
+</script>

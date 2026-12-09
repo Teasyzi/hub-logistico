@@ -633,3 +633,26 @@ export function quadroRotasKM(rotas) {
 ${ign.length ? `<details class="pd-mais"><summary>${fi(ign.length)} linha(s) fora do planejado (sem km ou sem placa)</summary><div class="tw"><table><thead><tr><th class="t">Data</th><th class="t">Seção</th><th class="t">Carga</th><th class="t">Motivo</th></tr></thead><tbody>
 ${ign.slice(0, 100).map((x) => `<tr><td class="t">${fdA(x.data)}</td><td class="t">${E(x.secao || '–')}</td><td class="t">${E(x.carga || '–')}</td><td class="t">${E(x.motivo)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
 }
+
+// ---------------------------------------------------------------- tabelas longas e botão de salvar (pilar 2)
+// Depois de cada tela: tabela com mais de 'linhas' linhas ganha rolagem própria com cabeçalho e totais fixos
+// (.rolagem; primeira coluna fixa quando a tabela é mais larga, .rolagem-x), e o parágrafo do botão principal de
+// salvar fica preso no rodapé (.barra-salvar). Listas que já têm rolagem própria ficam como estão.
+const COM_ROLAGEM = '.tx-mot, .fr-prod, .rp-lista, .tx-nomes-box, .fr-alta, .faturamento, .montadores-matriz, .sem-rolagem, .confirma-tela';
+export function ajustarTabelas(raiz, { linhas = 14 } = {}) {
+  if (!raiz?.querySelectorAll) return;
+  for (const tw of raiz.querySelectorAll('.tw')) {
+    if (tw.matches(COM_ROLAGEM) || tw.closest(COM_ROLAGEM) || tw.querySelector(COM_ROLAGEM)) continue;
+    const t = tw.querySelector(':scope > table');
+    if (!t || t.tBodies.length !== 1 || t.tBodies[0].rows.length <= linhas) continue;
+    tw.classList.add('rolagem');
+    if (t.scrollWidth > tw.clientWidth + 4) tw.classList.add('rolagem-x');
+  }
+  // Um por bloco: dois botões presos no mesmo bloco ficariam um por cima do outro.
+  const blocos = new Set();
+  for (const b of raiz.querySelectorAll('button[id^="salvar"]')) {
+    const p = b.parentElement, bloco = p?.parentElement;
+    if (p?.tagName !== 'P' || p.closest('.tw, .confirma-tela, details') || blocos.has(bloco)) continue;
+    blocos.add(bloco); p.classList.add('barra-salvar');
+  }
+}

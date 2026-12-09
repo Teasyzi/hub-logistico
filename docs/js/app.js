@@ -39,8 +39,20 @@ const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
 const adminNaTela = () => estado.admin && !estado.visualizarComoVisitante;
 const mesAtual = () => new Date().toISOString().slice(0, 7);
-// Toda tela desenhada passa pela trava do fechamento: mês fechado fica só para leitura (admin).
-const html = (h) => { $app.innerHTML = h; sujo = false; pendentes = []; aplicarTravaFechamento($app, { hash: location.hash, admin: adminNaTela(), rotear }).catch(() => {}); };
+// Toda tela desenhada passa pela trava do fechamento (mês fechado fica só para leitura, admin) e pelo ajuste das
+// tabelas longas (rolagem própria, cabeçalho fixo, Salvar preso no rodapé). Redesenhar a mesma tela (depois de
+// salvar) volta ao mesmo ponto da rolagem, mesmo passando por um "Lendo…" curto no meio.
+let ultimaRota = null, rolagem = null;
+window.addEventListener('hashchange', () => { rolagem = null; });
+const html = (h) => {
+  const hash = location.hash;
+  if (hash === ultimaRota && window.scrollY > 0 && (!rolagem || rolagem.hash !== hash || rolagem.usado || Date.now() - rolagem.em > 15000)) rolagem = { hash, y: window.scrollY, em: Date.now(), usado: false };
+  $app.innerHTML = h; sujo = false; pendentes = [];
+  V.ajustarTabelas($app);
+  if (rolagem && rolagem.hash === hash && !rolagem.usado && Date.now() - rolagem.em < 15000 && h.length > 600) { window.scrollTo(0, rolagem.y); rolagem.usado = true; }
+  ultimaRota = hash;
+  aplicarTravaFechamento($app, { hash, admin: adminNaTela(), rotear }).catch(() => {});
+};
 const erro = (e) => `<div class="erro">${V.E(e?.message || e)}</div>`;
 const mesP = (s) => (/^\d{4}-\d{2}$/.test(s || '') ? s : null);
 const quandoImportou = (r) => r.em?.toDate ? r.em.toDate().toLocaleString('pt-BR') : '';

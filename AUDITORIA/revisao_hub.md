@@ -128,3 +128,9 @@ Num computador com Python e com o `hub.ini` configurado:
     - A Gestão recalcula, ao abrir e ao publicar, também os meses antigos em que uma fonte mudou depois do último ↻. Antes, só o mês atual e o anterior.
   - **Não feito, de propósito:** juntar as rotas N/S num documento único e unificar os cadastros de motoristas. Isso exige migrar dados de produção. Hoje as duas leituras já se reconciliam na hora de ler (`rotas_ns.js`), então a fonte efetiva é uma só.
   - Teste: `code/tests_js/versoes.test.html` (19).
+- **2026-12-09 · Tabelas longas e edição sem rolar a página (pilar 2).**
+  - `views.ajustarTabelas` roda depois de cada tela, via `html()` em app.js. Toda tabela com mais de 14 linhas ganha rolagem própria, com altura de até 72% da tela, cabeçalho (`thead`, inclusive de duas linhas) e totais (`tfoot`) fixos. A primeira coluna também fica fixa quando a tabela é mais larga que a tela. Isso vale para o KM (diário e rotas), a Montagem, o 1x1, os Montadores e o REPROG, sem mexer nos modelos de cada tela. As listas que já tinham rolagem própria ficam como estavam.
+  - O parágrafo do botão principal de salvar (`#salvar…`) fica preso no rodapé da tela (`.barra-salvar`), um por bloco. A linha em edição fica destacada (`tr:focus-within`).
+  - Redesenhar a mesma tela depois de salvar volta ao mesmo ponto da rolagem, em vez de voltar ao topo.
+  - Na impressão, as tabelas voltam ao tamanho inteiro.
+  - Teste: `code/tests_js/layout.test.html` (10; `?ver=1` mostra a tela de exemplo).

@@ -266,3 +266,16 @@ a.fech-selo:hover{outline:1px solid var(--good)}
 
 /* Aviso de dados que mudaram em outra aba ou computador (pilar 1): fica visível ao rolar. */
 .aviso-mudanca{position:sticky;top:0;z-index:5}
+
+/* Pilar 2: tabelas longas com rolagem própria (views.ajustarTabelas marca .rolagem nas que passam de 14 linhas).
+   Cabeçalho e totais fixos; a primeira coluna fica fixa quando a tabela é mais larga que a tela (.rolagem-x). */
+.tw.rolagem{max-height:min(72vh,calc(100vh - 150px));overflow:auto;overscroll-behavior:contain}
+.tw.rolagem thead{position:sticky;top:0;z-index:2}
+.tw.rolagem tfoot{position:sticky;bottom:0;z-index:2}
+.tw.rolagem tfoot td{background:var(--surface);border-top:2px solid var(--border)}
+.tw.rolagem-x tbody td:first-child,.tw.rolagem-x tfoot td:first-child{position:sticky;left:0;z-index:1;background:var(--surface)}
+.tw.rolagem-x thead th:first-child{position:sticky;left:0;z-index:3}
+.tw tbody tr:focus-within td{background:var(--midbg)}
+/* Botão de salvar sempre à vista no rodapé enquanto a tela rola (views.ajustarTabelas marca .barra-salvar). */
+.barra-salvar{position:sticky;bottom:0;z-index:4;background:var(--page);border-top:1px solid var(--border);padding:8px 0;margin-bottom:0}
+@media print{.tw.rolagem{max-height:none;overflow:visible}.barra-salvar{position:static}}
