@@ -8,6 +8,7 @@ import { db } from './firebase.js';
 import {
   collection, doc, getDoc, getDocs, query, where, writeBatch, setDoc,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
 
 const LOTE = 400;
 // O Firestore recusa "undefined": tira os campos vazios antes de gravar.
@@ -45,6 +46,7 @@ export async function lerMesesMontadores() {
 
 // porDia: Map data -> registros novos do dia. Em cada dia, troca só as unidades presentes no lote.
 export async function gravarDiasMontadores(porDia, origem) {
+  await garantirAberto('montadores', [...porDia.keys()]);
   const agora = Date.now();
   for (const [data, novos] of porDia) {
     const novosLimpos = novos.map(limpo), basesNovas = new Set(novosLimpos.map((r) => r.base));
@@ -55,4 +57,10 @@ export async function gravarDiasMontadores(porDia, origem) {
   const meta = await lerMesesMontadores();
   const meses = [...new Set([...(meta.meses || []), ...[...porDia.keys()].map((d) => d.slice(0, 7))])].sort();
   await setDoc(doc(db, 'mont_meta', 'meses'), { meses, atualizado: agora, origem });
+}
+
+// Dias gravados do mês e as bases de cada um: {AAAA-MM-DD: [bases]} (conferência do fechamento).
+export async function lerDiasGravadosMontadores(mes) {
+  const s = await getDocs(query(collection(db, 'mont_dia'), where('mes', '==', mes)));
+  return Object.fromEntries(s.docs.map((d) => [d.data().data, [...new Set((d.data().registros || []).map((r) => r.base))]]));
 }

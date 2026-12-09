@@ -17,8 +17,36 @@ try {
   const FT = await import('../../docs/js/fechamento_telas.js?v=20261209-1');
   const A = await import('../../docs/js/agenda.js?v=20261209-1');
 
-  ok('9 acompanhamentos no fechamento', F.FECHAMENTO.length === 9);
-  ok('todos ligados a uma rotina da Agenda', F.FECHAMENTO.every((a) => A.rotinaPorId[a.agenda]?.fech));
+  ok('11 acompanhamentos no fechamento (com REPROG e Montadores)', F.FECHAMENTO.length === 11);
+  ok('todos ligados a uma rotina da Agenda', F.FECHAMENTO.every((a) => A.rotinaPorId[a.agenda]));
+  ok('dependências existem e vêm antes na lista', F.FECHAMENTO.every((a, i) => (a.depende || []).every((d) => { const j = F.FECHAMENTO.findIndex((x) => x.id === d); return j >= 0 && j < i; })));
+  ok('só REPROG e Montadores só travam', F.FECHAMENTO.filter((a) => a.soTrava).map((a) => a.id).join() === 'reprog,montadores');
+
+  // Dependências, desatualização e histórico
+  const T = (d) => Date.parse(`2026-12-${d}T10:00:00`);
+  ok('KPI: dependências abertas', F.dependenciasAbertas('kpi', '2026-11', { km: { '2026-11': { em: T('02') } } }).join() === 'montagem,transportes,fillrate,perdas,retorno');
+  ok('1x1 sem dependência aberta com o KM fechado', F.dependenciasAbertas('transportes', '2026-11', { km: { '2026-11': { em: T('02') } } }).length === 0);
+  const todosD = { km: { '2026-11': { em: T('05') } }, transportes: { '2026-11': { em: T('03') } } };
+  ok('1x1 desatualizado: KM fechado de novo depois', F.desatualizadoPor('transportes', '2026-11', todosD).map((d) => `${d.id}:${d.motivo}`).join() === 'km:refechado');
+  ok('1x1 desatualizado: KM reaberto', F.desatualizadoPor('transportes', '2026-11', { transportes: todosD.transportes }).map((d) => d.motivo).join() === 'aberto');
+  ok('aberto não fica desatualizado', F.desatualizadoPor('transportes', '2026-11', { km: todosD.km }).length === 0);
+  const hist = [{ acao: 'fechou', mes: '2026-11', em: T('02') }, { acao: 'reabriu', mes: '2026-11', em: T('04'), motivo: 'abastecimento lançado depois' }, { acao: 'fechou', mes: '2026-10', em: T('01') }];
+  ok('histórico do mês, do mais novo', F.historicoDoMes(hist, '2026-11').map((h) => h.acao).join() === 'reabriu,fechou');
+
+  // Pendências (puras)
+  const uteisNov = F.diasUteisAte('2026-11', '2026-11-30', (d) => A.diaUtil(d));
+  ok('dias úteis de nov/26 = 19 (sem 02/11 e 20/11)', uteisNov.length === 19 && !uteisNov.includes('2026-11-02') && !uteisNov.includes('2026-11-20'), uteisNov.length);
+  ok('dias úteis até um dia do meio do mês', F.diasUteisAte('2026-11', '2026-11-06', (d) => A.diaUtil(d)).join() === '2026-11-03,2026-11-04,2026-11-05,2026-11-06');
+  const resMont = { dias: uteisNov.filter((d) => d !== '2026-11-10').map((d) => ({ data: d, cx_unit: 100, entregas: d === '2026-11-11' ? 0 : 5 })), resumo: { dias_uteis: 19, meta_volume: 1, tarifa: null, meta_faturamento: 1 } };
+  const pm = F.pendenciasMontagem(resMont, uteisNov);
+  ok('Montagem: dia sem venda, sem planejamento e tarifa', pm.length === 3 && pm[0].includes('10/11') && pm[1].includes('11/11') && pm[2].includes('tarifa'), pm.join(' | '));
+  const uKM = { temDados: true, revisao: { kmADefinir: 1, extracao: '2026-11-28' }, totais: { cpk: 2 }, dias: uteisNov.map((d) => ({ data: d, planejado: d === '2026-11-05' ? 0 : 100, realizado: d === '2026-11-06' ? 0 : 90 })) };
+  const pk = F.pendenciasKM(uKM, '2026-11', uteisNov);
+  ok('KM: km a definir, sem planejado, sem realizado, listagem cedo', pk.length === 4 && pk[1].includes('05/11') && pk[2].includes('06/11') && pk[3].includes('28/11'), pk.join(' | '));
+  ok('KM sem dados', F.pendenciasKM({ temDados: false, revisao: {}, totais: {} }, '2026-11', uteisNov).join() === 'sem dados importados');
+  ok('último dia antes do último útil', F.pendenciaUltimoDia('CB Norte', '2026-11-27', uteisNov)[0]?.includes('27/11') && !F.pendenciaUltimoDia('CB Norte', '2026-11-30', uteisNov).length);
+  ok('dias sem publicação', F.pendenciaDiasSemDados('CB NORTE', uteisNov.slice(2), uteisNov, 'sem publicação')[0] === 'CB NORTE: 2 dia(s) útil(eis) sem publicação: 03/11, 04/11');
+  ok('mês seguinte e parâmetros herdados', F.mesSeguinte('2026-12') === '2027-01' && F.herdaveis('montagem', { tarifa: 4.27, meta_reprog: 0.03, dias_uteis: 19 }, { meta_reprog: 0.02 }).map((x) => x.k).join() === 'tarifa');
   ok('mesesDe: datas, meses e repetidos', F.mesesDe(['2026-11-03', '2026-11', '2026-10-31', null, 'x']).join() === '2026-10,2026-11');
   ok('mesesFechados', F.mesesFechados({ '2026-11': { em: 1 } }, ['2026-11-30', '2026-12-01']).join() === '2026-11');
   ok('ultimosMeses atravessa o ano', F.ultimosMeses('2026-02', 4).join() === '2026-02,2026-01,2025-12,2025-11');
@@ -36,11 +64,30 @@ try {
   const linhas = F.FECHAMENTO.map((a, i) => ({ a, fechado: i === 1 ? { em: Date.parse('2026-12-02T10:00:00'), por: 'admin@exemplo' } : null, prazo: 'prazo 07/12', pre: i === 1 ? [{ texto: 'CPK do mês', feito: true }] : [],
     conf: a.id === 'transportes' ? ['CB Norte: 2 mescla(s) a decidir'] : a.id === 'km' ? [] : null }));
   const hA = FT.paginaFechamentoAdmin('2026-11', linhas);
-  ok('admin: 8 botões Fechar e 1 Reabrir', (hA.match(/fech-fechar/g) || []).length === 8 && (hA.match(/fech-reabrir/g) || []).length === 1);
-  ok('admin: conta os fechados', hA.includes('1 de 9'));
+  ok('admin: 10 botões Fechar e 1 Reabrir', (hA.match(/fech-fechar/g) || []).length === 10 && (hA.match(/fech-reabrir/g) || []).length === 1);
+  ok('admin: conta os fechados', hA.includes('1 de 11'));
   ok('admin: mostra pendência do 1x1', hA.includes('mescla(s) a decidir'));
   const hL = FT.paginaFechamentosLeitor({ km: { '2026-11': { em: Date.parse('2026-12-02T10:00:00') } } }, F.ultimosMeses('2026-11', 3));
   ok('leitor: selo do KM de nov abre o mês', hL.includes('href="#/km/resumo/2026-11"') && (hL.match(/fech-selo/g) || []).length === 1);
+  ok('leitor: Montadores (só admin) fora da grade', !hL.includes('Montadores') && FT.paginaFechamentosLeitor({}, ['2026-11'], { admin: true }).includes('Montadores'));
+  const lin2 = F.FECHAMENTO.map((a) => ({ a, fechado: a.id === 'transportes' ? { em: T('03') } : null, prazo: '', pre: [], conf: [],
+    depAbertas: a.id === 'kpi' ? ['Montagem de Cargas (DLs)'] : [], desatualizado: a.id === 'transportes' ? [{ id: 'km', nome: 'KM planejado × realizado', motivo: 'refechado' }] : [],
+    historico: a.id === 'transportes' ? F.historicoDoMes(hist, '2026-11') : [] }));
+  const h2 = FT.paginaFechamentoAdmin('2026-11', lin2, { proximo: FT.blocoProximoMes('2026-11', [{ centro: 'CBAR', nome: 'DL Barreiras', valores: [{ k: 'tarifa', rotulo: 'Tarifa R$ por CX UNIT', valor: 4.27 }, { k: 'meta_reprog', rotulo: 'Meta % reprogramação', valor: 0.03 }] }]) });
+  ok('admin: "fechar antes" no KPI', h2.includes('fechar antes: Montagem de Cargas'));
+  ok('admin: 1x1 desatualizado com "Fechar de novo"', h2.includes('desatualizado: KM planejado × realizado fechado de novo depois') && (h2.match(/fech-refechar/g) || []).length === 1);
+  ok('admin: histórico com o motivo', h2.includes('histórico (2)') && h2.includes('abastecimento lançado depois'));
+  ok('admin: REPROG e Montadores só travam', (h2.match(/fechar só trava/g) || []).length === 2);
+  ok('mês seguinte: o que levar', h2.includes('Mês seguinte · dez/2026') && h2.includes('Tarifa R$ por CX UNIT 4,27') && h2.includes('3%') && h2.includes('id="levarProximo"'));
+  ok('mês seguinte: nada a levar', !FT.blocoProximoMes('2026-11', [{ nome: 'x', valores: [] }]).includes('levarProximo'));
+  // Motivo da reabertura
+  const ancora = document.createElement('button'); document.body.append(ancora);
+  const pm2 = FT.pedirMotivo(ancora, F.fechamentoPorId.km, '2026-11');
+  const caixa = document.querySelector('.confirma-tela'), bSim = caixa.querySelector('[data-r="1"]'), inp = caixa.querySelector('.fech-motivo');
+  ok('reabrir: botão só com motivo', bSim.disabled);
+  inp.value = 'abastecimento lançado depois'; inp.oninput(); bSim.click();
+  ok('reabrir: devolve o motivo', (await pm2) === 'abastecimento lançado depois' && !bSim.disabled);
+  ancora.remove();
 
   // Trava numa tela de admin do KM de novembro (com os fechamentos passados pelo teste, sem Firebase).
   const raiz = document.createElement('div');
@@ -59,6 +106,9 @@ try {
   const raiz3 = document.createElement('div'); raiz3.innerHTML = '<nav class="abas"></nav><button id="x">Gravar</button>';
   await FT.aplicarTravaFechamento(raiz3, { hash: '#/km/importar', admin: true, rotear: () => {}, todos });
   ok('importar: só avisa os meses fechados', raiz3.querySelector('#travaFech')?.textContent.includes('nov/2026') && !raiz3.querySelector('#x').disabled);
+  const raiz5 = document.createElement('div'); raiz5.innerHTML = '<nav class="abas"></nav><button id="salvarDias">Salvar</button>';
+  await FT.aplicarTravaFechamento(raiz5, { hash: '#/reprog/NORTE/2026-11-05', admin: true, rotear: () => {}, todos: { reprog: { '2026-11': { em: T('02') } } } });
+  ok('REPROG: dia de mês fechado trava', raiz5.querySelector('#travaFech')?.textContent.includes('FECHADO') && raiz5.querySelector('#salvarDias').disabled);
   const raiz4 = document.createElement('div'); raiz4.innerHTML = '<button id="x">Gravar</button>';
   await FT.aplicarTravaFechamento(raiz4, { hash: '#/km/NORTE/2026-11', admin: false, rotear: () => {}, todos });
   ok('leitor: nada muda', !raiz4.querySelector('#travaFech'));

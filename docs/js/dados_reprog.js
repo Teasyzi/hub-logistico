@@ -10,6 +10,7 @@
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { REVENDAS_RP, compactarDiaRP, expandirClientesRP, resumoRP } from './reprog.js?v=20261209-1';
+import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
 
 const J = (s, d = {}) => (s ? JSON.parse(s) : d);
 const refDia = (u, dia) => doc(db, 'rp_dia', `${u}_${dia}`);
@@ -40,6 +41,7 @@ export async function lerDiaRP(u, dia) {
 
 // Grava o relatório do dia (substitui pedidos e clientes; os dias digitados ficam). dias: {cli: n} para semear (planilha antiga).
 export async function gravarDiaRP(u, dia, pedidos, { fonte, arquivo, dias = null, clientes = null } = {}) {
+  await garantirAberto('reprog', dia);
   const c = pedidos ? compactarDiaRP(pedidos) : { clientes: clientes.map((cli) => [cli, '', null, null, null]), pedidos: [], prod: {} };
   const atual = (await getDoc(refDia(u, dia))).data();
   // A planilha antiga do Resumo (sem pedidos) não apaga o relatório já gravado do mesmo dia.
@@ -57,6 +59,7 @@ export async function gravarDiaRP(u, dia, pedidos, { fonte, arquivo, dias = null
 
 // Dias digitados: {cli: n | null}. null apaga.
 export async function gravarDiasRP(u, dia, edicoes) {
+  await garantirAberto('reprog', dia);
   const atual = J((await getDoc(refDia(u, dia))).data()?.dias);
   for (const [cli, n] of Object.entries(edicoes)) { if (n == null) delete atual[cli]; else atual[cli] = n; }
   await setDoc(refDia(u, dia), { dias: JSON.stringify(atual), diasEm: serverTimestamp() }, { merge: true });
@@ -100,6 +103,7 @@ export function esquecerBaseRP() { cacheBase.clear(); }
 
 // ---------------------------------------------------------------- publicação
 export async function publicarRP(u, dia) {
+  await garantirAberto('reprog', dia);
   const x = await lerDiaRP(u, dia);
   if (!x) throw new Error(`Sem dados de ${REVENDAS_RP[u]} em ${dia}.`);
   const r = resumoRP(x, await lerBaseRP(u), await diaAnteriorRP(u, dia));

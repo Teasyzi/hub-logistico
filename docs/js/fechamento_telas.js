@@ -5,33 +5,46 @@
 //   Trava nas telas: com o mês fechado, as telas do admin daquele acompanhamento e mês mostram a faixa "FECHADO" e
 //   ficam só para leitura (as gravações também recusam: dados_fechamento.garantirAberto).
 import { E, nomeMes, seletorMes, mesesAdmin, confirmarNaTela } from './views.js?v=20261209-1';
+import * as F from './fechamento.js?v=20261209-1';
 import { FECHAMENTO, fechamentoPorId, acompDaRota, ultimosMeses, mesDoFechamento } from './fechamento.js?v=20261209-1';
-import { lerFechamentos, marcarFechado, reabrirMes, esquecerFechamentos } from './dados_fechamento.js?v=20261209-1';
+import { lerFechamentos, lerHistoricosFechamento, marcarFechado, reabrirMes, refecharMes, esquecerFechamentos } from './dados_fechamento.js?v=20261209-1';
 
 const dataBR = (ms) => (ms ? new Date(ms).toLocaleDateString('pt-BR') : '');
 const hojeIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const curto = (m) => { const n = nomeMes(m); return n.slice(0, 3).toUpperCase() + '/' + m.slice(2, 4); };
 
 // ---------------------------------------------------------------- telas puras
-// linhas: [{a (FECHAMENTO), fechado: {em, por} | null, prazo: texto, pre: [{texto, feito}], conf: [texto] | null, confErro}]
-export function paginaFechamentoAdmin(mes, linhas, { seletor = '' } = {}) {
+// Histórico do mês (fechou/reabriu, com o motivo), do mais novo ao mais antigo.
+function historicoHTML(evs = []) {
+  if (!evs?.length) return '';
+  const li = (h) => `<li>${dataBR(h.em)} · ${h.acao === 'reabriu' ? 'reaberto' : 'fechado'}${h.fonte === 'planilha' ? ' com a planilha' : ''}${h.por ? ` · ${E(h.por)}` : ''}${h.motivo ? ` · <i>${E(h.motivo)}</i>` : ''}</li>`;
+  return `<details class="pd-mais"><summary>histórico (${evs.length})</summary><ul class="small">${evs.map(li).join('')}</ul></details>`;
+}
+
+// linhas: [{a (FECHAMENTO), fechado: {em, por} | null, prazo: texto, pre: [{texto, feito}], conf: [texto] | null, confErro,
+//   depAbertas: [nomes], desatualizado: [{nome, motivo}], historico: [eventos]}]; proximo = bloco do mês seguinte (HTML).
+export function paginaFechamentoAdmin(mes, linhas, { seletor = '', proximo = '' } = {}) {
   const feitos = linhas.filter((l) => l.fechado).length;
   const lin = (l) => {
     const pre = l.pre?.length ? l.pre.map((p) => `<div class="small">${p.feito ? '✓' : '○'} ${E(p.texto)}</div>`).join('') : '<span class="small">–</span>';
     const conf = l.confErro ? `<span class="small">${E(l.confErro)}</span>` : l.conf == null ? '<span class="small">abra para conferir</span>'
       : l.conf.length ? l.conf.map((t) => `<div class="small"><span class="st no">!</span> ${t}</div>`).join('') : '<span class="st ok">sem pendências</span>';
-    const sit = l.fechado ? `<span class="fech-selo">FECHADO</span><div class="small">${dataBR(l.fechado.em)}${l.fechado.por ? ` · ${E(l.fechado.por)}` : ''}${l.fechado.fonte === 'planilha' ? ' · com a planilha' : ''}</div>` : '<span class="small">aberto</span>';
+    const dep = !l.fechado && l.depAbertas?.length ? `<div class="small"><span class="st no">!</span> fechar antes: ${l.depAbertas.map(E).join(', ')}</div>` : '';
+    const velho = l.fechado && l.desatualizado?.length
+      ? `<div class="small"><span class="st no">!</span> desatualizado: ${l.desatualizado.map((d) => `${E(d.nome)} ${d.motivo === 'aberto' ? 'reaberto' : 'fechado de novo'} depois`).join(', ')}</div>` : '';
+    const sit = (l.fechado ? `<span class="fech-selo">FECHADO</span><div class="small">${dataBR(l.fechado.em)}${l.fechado.por ? ` · ${E(l.fechado.por)}` : ''}${l.fechado.fonte === 'planilha' ? ' · com a planilha' : ''}</div>`
+      : `<span class="small">aberto${l.a.soTrava ? ' · fechar só trava (não há versão do mês para publicar)' : ''}</span>`) + velho + historicoHTML(l.historico);
     const acoes = l.fechado
-      ? `<button class="btn sec fech-reabrir" type="button" data-id="${l.a.id}">Reabrir</button>`
+      ? `<button class="btn sec fech-reabrir" type="button" data-id="${l.a.id}">Reabrir</button>${velho && !l.a.soTrava && l.fechado.fonte !== 'planilha' ? ` <button class="btn fech-refechar" type="button" data-id="${l.a.id}">Fechar de novo</button>` : ''}`
       : `<button class="btn fech-fechar" type="button" data-id="${l.a.id}">Fechar</button>`;
     return `<tr class="${l.fechado ? 'fech-ok' : ''}"><td class="t"><a href="${l.a.admin(mes)}">${E(l.a.nome)}</a>${l.a.anual ? '<div class="small">anual: publica o ano; fechar trava as colunas do mês</div>' : ''}</td>
-<td class="t small">${E(l.prazo || '–')}</td><td class="t">${pre}</td><td class="t">${conf}</td><td class="t">${sit}</td><td class="t">${acoes}<div class="small fech-msg" data-id="${l.a.id}"></div></td></tr>`;
+<td class="t small">${E(l.prazo || '–')}</td><td class="t">${pre}</td><td class="t">${conf}${dep}</td><td class="t">${sit}</td><td class="t">${acoes}<div class="small fech-msg" data-id="${l.a.id}"></div></td></tr>`;
   };
   return `<h1>Fechamento do mês</h1><p class="sub">${seletor}</p>
 <p class="sub">${feitos} de ${linhas.length} acompanhamento(s) fechados em ${E(nomeMes(mes))}. <a href="#/fechamentos">Ver a grade de fechamentos →</a></p>
-<p class="small"><b>Fechar</b> publica a versão final do mês (a mesma do ⚙ Publicar) e trava o mês: a importação, a edição e a publicação de ${E(nomeMes(mes))} ficam bloqueadas naquele acompanhamento até você <b>Reabrir</b>. Os leitores veem o selo FECHADO. Feche na ordem da lista: o KPI e a Gestão à vista usam os outros.</p>
-<div class="tw"><table class="fech-tab"><thead><tr><th class="t">Acompanhamento</th><th class="t">Prazo</th><th class="t">Antes de fechar (Agenda)</th><th class="t">Conferência</th><th class="t">Situação</th><th class="t"></th></tr></thead><tbody>${linhas.map(lin).join('')}</tbody></table></div>
-${blocoPlanilhaKM()}${blocoVarios(mes)}`;
+<p class="small"><b>Fechar</b> publica a versão final do mês (a mesma do ⚙ Publicar) e trava o mês: a importação, a edição e a publicação de ${E(nomeMes(mes))} ficam bloqueadas naquele acompanhamento até você <b>Reabrir</b>. Os leitores veem o selo FECHADO. Feche na ordem da lista: o 1x1 usa o KM; Perdas, Retorno e PES usam a Montagem; o KPI e a Gestão à vista usam os outros. Se um deles for reaberto ou fechado de novo depois, os que dependem dele aparecem como "desatualizado" e ganham o botão <b>Fechar de novo</b>. Reabrir pede o motivo, que fica no histórico.</p>
+<div class="tw scroll"><table class="fech-tab"><thead><tr><th class="t">Acompanhamento</th><th class="t">Prazo</th><th class="t">Antes de fechar (Agenda)</th><th class="t">Conferência</th><th class="t">Situação</th><th class="t"></th></tr></thead><tbody>${linhas.map(lin).join('')}</tbody></table></div>
+${proximo}${blocoPlanilhaKM()}${blocoVarios(mes)}`;
 }
 
 // ---------------------------------------------------------------- meses fechados antes do Hub: KM com a planilha
@@ -99,7 +112,7 @@ export function paginaFechamentosLeitor(fechados, meses, { admin = false } = {})
     return f ? `<td><a class="fech-selo" href="${a.rota(m)}" title="Fechado em ${dataBR(f.em)}">✔ ${dataBR(f.em).slice(0, 5)}</a></td>` : '<td class="small">–</td>'; };
   return `<h1>Fechamentos</h1><p class="sub">Meses fechados de cada acompanhamento. O selo abre o mês como foi fechado (a versão publicada).${admin ? ' <a href="#/fechamento">⚙ Fazer o fechamento →</a>' : ''}</p>
 <div class="tw scroll"><table class="fech-grade"><thead><tr><th class="t">Acompanhamento</th>${meses.map((m) => `<th>${curto(m)}</th>`).join('')}</tr></thead>
-<tbody>${FECHAMENTO.map((a) => `<tr><td class="t">${E(a.nome)}</td>${meses.map((m) => cel(a, m)).join('')}</tr>`).join('')}</tbody></table></div>`;
+<tbody>${FECHAMENTO.filter((a) => admin || !a.soAdmin).map((a) => `<tr><td class="t">${E(a.nome)}</td>${meses.map((m) => cel(a, m)).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
 // ---------------------------------------------------------------- trava nas telas dos acompanhamentos
@@ -112,7 +125,9 @@ export async function aplicarTravaFechamento(raiz, { hash, admin, rotear, todos 
   if (!a) return;
   const fechados = (todos || await lerFechamentos({ maxIdade: 30000 }).catch(() => ({})))[a.id] || {};
   if (raiz.querySelector('#travaFech') || (!todos && location.hash !== hash)) return;
-  const mes = p.find((x) => /^\d{4}-\d{2}$/.test(x)), ano = !mes ? p.find((x) => /^\d{4}$/.test(x)) : null;
+  // REPROG abre por dia (AAAA-MM-DD): o mês é o do dia.
+  const mes = p.find((x) => /^\d{4}-\d{2}$/.test(x)) || p.find((x) => /^\d{4}-\d{2}-\d{2}$/.test(x))?.slice(0, 7);
+  const ano = !mes ? p.find((x) => /^\d{4}$/.test(x)) : null;
   const sub = p[1] || '';
   const ancora = raiz.querySelector('.abas');
   const faixa = (h) => { const d = document.createElement('div'); d.id = 'travaFech'; d.className = 'aviso fech-faixa'; d.innerHTML = h; (ancora ? ancora.after(d) : raiz.prepend(d)); return d; };
@@ -121,8 +136,9 @@ export async function aplicarTravaFechamento(raiz, { hash, admin, rotear, todos 
     const d = faixa(`🔒 <b>${E(nomeMes(mes))} FECHADO</b> em ${dataBR(f.em)}${f.por ? ` por ${E(f.por)}` : ''}. A importação, a edição e a publicação deste mês estão travadas. <button class="btn sec" type="button" id="reabrirFech">Reabrir</button>`);
     for (const el of raiz.querySelectorAll('input, select, textarea, button')) if (!el.matches(LIBERADOS)) { el.disabled = true; el.classList.add('travado'); }
     d.querySelector('#reabrirFech').onclick = async () => {
-      if (!await confirmarNaTela(d, `Reabrir ${a.nome} de ${nomeMes(mes)}? A importação, a edição e a publicação voltam a valer. Os leitores continuam vendo o que foi publicado até você publicar de novo.`)) return;
-      await reabrirMes(a.id, mes); rotear();
+      const motivo = await pedirMotivo(d, a, mes);
+      if (motivo == null) return;
+      await reabrirMes(a.id, mes, motivo); rotear();
     };
     return;
   }
@@ -145,63 +161,171 @@ const PUBLICAR = {
   gestao: async (m) => (await import('./dados_gestao.js?v=20261209-1')).publicarGV(m.slice(0, 4)),
 };
 
-// Conferência rápida do KM e do 1x1 (o resto: abrir o acompanhamento). Devolve textos curtos ou [].
-async function conferir(id, mes) {
+// Conferência antes de fechar: o que falta ou precisa de decisão, por unidade. Devolve textos curtos (HTML escapado) ou
+// null (sem conferência automática: abrir o acompanhamento). eUtil(iso) = dia útil (feriados e folgas da Agenda).
+async function conferir(id, mes, eUtil) {
+  const ontem = new Date(Date.now() - 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const uteis = F.diasUteisAte(mes, ontem, eUtil), out = [];
+  const junta = (nome, it) => { if (it.length) out.push(`${E(nome)}: ${it.map(E).join('; ')}`); };
+  if (id === 'montagem') {
+    const D = await import('./dados.js?v=20261209-1');
+    for (const [c, u] of Object.entries(D.UNIDADES)) junta(u.nome, F.pendenciasMontagem((await D.calcularAoVivo(c, mes)).resultado, uteis));
+    return out;
+  }
   if (id === 'km') {
-    const r = await (await import('./dados.js?v=20261209-1')).calcularKMAoVivo(mes), out = [];
-    for (const u of Object.values(r.unidades)) {
-      const v = u.revisao || {}, it = [];
-      if (v.kmADefinir) it.push(`${v.kmADefinir} mescla(s) com km a definir`);
-      if (v.ajustesOrfaos?.length) it.push(`${v.ajustesOrfaos.length} ajuste(s) sem rota`);
-      if (v.semCadastro?.length) it.push(`${v.semCadastro.length} motorista(s) sem cadastro`);
-      if (v.freteirosPendentes) it.push(`${v.freteirosPendentes} rota(s) de FRETEIRO`);
-      if (u.temDados && u.totais?.cpk == null) it.push('sem CPK');
-      if (u.totais?.cpkHerdadoDe) it.push(`CPK herdado de ${nomeMes(u.totais.cpkHerdadoDe)}`);
-      if (it.length) out.push(`${E(u.nome)}: ${it.join(', ')}`);
-    }
+    const r = await (await import('./dados.js?v=20261209-1')).calcularKMAoVivo(mes);
+    for (const u of Object.values(r.unidades)) junta(u.nome, F.pendenciasKM(u, mes, uteis));
     return out;
   }
   if (id === 'transportes') {
-    const r = await (await import('./dados_transportes.js?v=20261209-1')).calcularTXAoVivo(mes), out = [];
+    const r = await (await import('./dados_transportes.js?v=20261209-1')).calcularTXAoVivo(mes);
     for (const d of Object.values(r.unidades)) {
       const t = d.totais || {}, it = [];
       if (t.pendentes) it.push(`${t.pendentes} sem ajudantes/cubagem`);
       if (t.ajConflito || t.kmADefinir) it.push(`${(t.ajConflito || 0) + (t.kmADefinir || 0)} mescla(s) a decidir`);
       if (d.semCadastro?.length) it.push(`${d.semCadastro.length} motorista(s) sem nome completo`);
-      if (it.length) out.push(`${E(d.nome)}: ${it.join(', ')}`);
+      junta(d.nome, it);
     }
+    return out;
+  }
+  if (id === 'fillrate') {
+    const r = await (await import('./dados_fillrate.js?v=20261209-1')).calcularFRAoVivo(mes);
+    for (const d of Object.values(r.unidades)) out.push(...F.pendenciaUltimoDia(d.nome, d.ultimoDia?.data || null, uteis).map(E));
+    return out;
+  }
+  if (id === 'perdas') {
+    const r = await (await import('./dados_perdas.js?v=20261209-1')).calcularPerdasAoVivo(mes);
+    for (const d of Object.values(r.dls)) {
+      out.push(...F.pendenciaUltimoDia(d.nome, d.ultimoDia, uteis).map(E));
+      const it = [];
+      if (d.semCadastro?.length) it.push(`${d.semCadastro.length} material(is) sem cadastro`);
+      if (d.temDados && !d.totais?.volume) it.push('sem volume');
+      if (d.temDados && !d.totais?.faturamento) it.push('sem faturamento');
+      junta(d.nome, it);
+    }
+    return out;
+  }
+  if (id === 'retorno') {
+    const r = await (await import('./dados_retorno.js?v=20261209-1')).calcularRetornoAoVivo(mes);
+    for (const d of Object.values(r.unidades)) junta(d.nome, !d.temDados ? ['sem dados importados'] : d.totais?.volume ? [] : ['sem volume']);
+    return out;
+  }
+  if (id === 'reprog') {
+    const [{ diasPublicadosRP }, { REVENDAS_RP }] = await Promise.all([import('./dados_reprog.js?v=20261209-1'), import('./reprog.js?v=20261209-1')]);
+    const pub = await diasPublicadosRP();
+    for (const [u, nome] of Object.entries(REVENDAS_RP)) out.push(...F.pendenciaDiasSemDados(nome, (pub[u] || []).filter((d) => d.startsWith(mes)), uteis, 'sem publicação').map(E));
+    return out;
+  }
+  if (id === 'montadores') {
+    const [{ lerDiasGravadosMontadores }, { BASES_MONTADORES }] = await Promise.all([import('./dados_montadores.js?v=20261209-1'), import('./montadores.js?v=20261209-1')]);
+    const dias = await lerDiasGravadosMontadores(mes);
+    for (const [nome, b] of Object.entries(BASES_MONTADORES)) out.push(...F.pendenciaDiasSemDados(nome, Object.keys(dias).filter((d) => dias[d].includes(b)), uteis, 'sem lista').map(E));
     return out;
   }
   return null;
 }
 
+// Reabrir pede o motivo (vai para o histórico). Devolve o texto ou null (cancelado).
+export function pedirMotivo(ancora, a, mes) {
+  document.querySelectorAll('.confirma-tela').forEach((x) => x.remove());
+  return new Promise((ok) => {
+    const box = document.createElement('div');
+    box.className = 'aviso confirma-tela';
+    box.innerHTML = `<div class="confirma-txt">Reabrir ${E(a.nome)} de ${E(nomeMes(mes))}? A importação, a edição e a publicação voltam a valer. Os leitores continuam vendo o que foi publicado até você fechar de novo.</div>
+<p><label>Motivo <input type="text" class="fech-motivo" maxlength="300" placeholder="ex.: abastecimento lançado depois"></label></p>
+<p><button class="btn" type="button" data-r="1" disabled>Reabrir</button> <button class="btn sec" type="button" data-r="0">Cancelar</button></p>`;
+    (ancora.closest('td') || ancora).after(box);
+    const inp = box.querySelector('.fech-motivo'), sim = box.querySelector('[data-r="1"]');
+    inp.oninput = () => { sim.disabled = inp.value.trim().length < 3; };
+    inp.focus();
+    box.querySelectorAll('button').forEach((b) => { b.onclick = () => { box.remove(); ok(b.dataset.r === '1' ? inp.value.trim() : null); }; });
+  });
+}
+
+// ---------------------------------------------------------------- passagem para o mês seguinte
+const fmtPar = (k, v) => (/meta_reprog/.test(k) ? `${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%` : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 }));
+// itens: [{centro, nome, valores: [{k, rotulo, valor}]}] = parâmetros do mês fechado que faltam no seguinte.
+export function blocoProximoMes(mes, itens) {
+  const prox = F.mesSeguinte(mes), com = itens.filter((x) => x.valores.length);
+  const corpo = com.length
+    ? `<p class="small">Estes parâmetros da Montagem valem de um mês para o outro e ainda não estão em ${E(nomeMes(prox))}. Os do mês (dias úteis, metas de volume e faturamento, ano anterior) você lança em ⚙ Parâmetros.</p>
+<ul>${com.map((x) => `<li>${E(x.nome)}: ${x.valores.map((v) => `${E(v.rotulo)} ${fmtPar(v.k, v.valor)}`).join(', ')}</li>`).join('')}</ul>
+<p><button class="btn" type="button" id="levarProximo">Levar para ${E(nomeMes(prox))}</button> <span class="small" id="msgProximo"></span></p>`
+    : `<p class="small">Nada a levar: ${E(nomeMes(prox))} já tem a tarifa e a meta de reprogramação${itens.length ? '' : ' (ou o mês fechado não tem)'}. O CPK do KM passa sozinho (aparece como "herdado" até você lançar o do mês).</p>`;
+  return `<section class="bloco" id="fechProximo"><div class="faixa">Mês seguinte · ${E(nomeMes(prox))}</div><div class="corpo">${corpo}</div></section>`;
+}
+
+async function itensProximoMes(mes) {
+  const D = await import('./dados.js?v=20261209-1'), prox = F.mesSeguinte(mes);
+  return Promise.all(Object.entries(D.UNIDADES).map(async ([c, u]) => {
+    const [de, para] = await Promise.all([D.lerParametros(c, mes), D.lerParametros(c, prox)]);
+    return { centro: c, nome: u.nome, valores: F.herdaveis('montagem', de.valores, para.valores).map((v) => ({ ...v, rotulo: D.PARAMETROS[v.k]?.[0] || v.k })) };
+  }));
+}
+
 async function telaFechamentoAdmin(ctx, mes) {
   ctx.html('<p class="small">Montando o fechamento…</p>');
-  const [fechados, ag] = await Promise.all([lerFechamentos(), import('./dados_agenda.js?v=20261209-1').then((m) => m.lerAgenda()).catch(() => null)]);
+  const [fechados, historicos, ag] = await Promise.all([lerFechamentos(), lerHistoricosFechamento({ maxIdade: 5000 }),
+    import('./dados_agenda.js?v=20261209-1').then((m) => m.lerAgenda()).catch(() => null)]);
+  const A = await import('./agenda.js?v=20261209-1'), folgas = new Set(ag?.folgas || []), eUtil = (d) => A.diaUtil(d, folgas);
   const doAg = Object.fromEntries((ag && ag.mesFech === mes ? ag.fechamento : []).map((x) => [x.rotina.id, x]));
-  const confs = await Promise.all(FECHAMENTO.map((a) => (fechados[a.id]?.[mes] ? Promise.resolve(null) : conferir(a.id, mes).catch((e) => ({ erro: e.message })))));
+  const confs = await Promise.all(FECHAMENTO.map((a) => (fechados[a.id]?.[mes] ? Promise.resolve(null) : conferir(a.id, mes, eUtil).catch((e) => ({ erro: e.message })))));
   const linhas = FECHAMENTO.map((a, i) => {
     const x = doAg[a.agenda], c = confs[i];
     return { a, fechado: fechados[a.id]?.[mes] || null, prazo: x ? (x.status === 'ok' ? `prazo ${x.prazo.slice(8, 10)}/${x.prazo.slice(5, 7)}` : x.texto) : '',
-      pre: x?.pre || [], conf: c?.erro ? null : c, confErro: c?.erro ? `não deu para conferir: ${c.erro}` : null };
+      pre: x?.pre || [], conf: c?.erro ? null : c, confErro: c?.erro ? `não deu para conferir: ${c.erro}` : null,
+      depAbertas: F.dependenciasAbertas(a.id, mes, fechados).map((d) => fechamentoPorId[d].nome),
+      desatualizado: F.desatualizadoPor(a.id, mes, fechados), historico: F.historicoDoMes(historicos[a.id], mes) };
   });
+  const proximo = blocoProximoMes(mes, await itensProximoMes(mes).catch(() => []));
   const meses = mesesAdmin(mes).filter((m) => m <= mesDoFechamento(hojeIso()) || m === mes);
-  ctx.html(paginaFechamentoAdmin(mes, linhas, { seletor: seletorMes([...new Set([mes, ...meses])].sort().reverse(), mes) }));
+  ctx.html(paginaFechamentoAdmin(mes, linhas, { seletor: seletorMes([...new Set([mes, ...meses])].sort().reverse(), mes), proximo }));
   ctx.ligarTopo((m) => `#/fechamento/${m}`);
-  ligarPlanilhaKM(ctx, mes, fechados.km || {}, () => telaFechamentoAdmin(ctx, mes));
-  ligarVarios(mes, fechados, () => telaFechamentoAdmin(ctx, mes));
+  const recarregar = () => telaFechamentoAdmin(ctx, mes);
+  ligarPlanilhaKM(ctx, mes, fechados.km || {}, recarregar);
+  ligarVarios(mes, fechados, recarregar);
+  ligarProximo(mes, recarregar);
   const msg = (id, h) => { const el = document.querySelector(`.fech-msg[data-id="${id}"]`); if (el) el.innerHTML = h; };
+  const linhaDe = (id) => linhas.find((l) => l.a.id === id);
   for (const b of document.querySelectorAll('.fech-fechar')) b.onclick = async () => {
-    const a = fechamentoPorId[b.dataset.id];
-    if (!await confirmarNaTela(b, `Fechar ${a.nome} de ${nomeMes(mes)}?\n\nPublica a versão final${a.anual ? ` (o ano ${mes.slice(0, 4)} inteiro)` : ''} e trava o mês: importar, editar e publicar ${nomeMes(mes)} só depois de reabrir.`)) return;
-    b.disabled = true; msg(a.id, 'publicando…');
-    try { await PUBLICAR[a.id](mes); await marcarFechado(a.id, mes); await telaFechamentoAdmin(ctx, mes); }
+    const a = fechamentoPorId[b.dataset.id], l = linhaDe(a.id);
+    const avisos = [
+      l.depAbertas.length ? `Ainda abertos e usados aqui: ${l.depAbertas.join(', ')}. Se mudarem depois, este fica desatualizado.` : '',
+      l.conf?.length ? `A conferência tem ${l.conf.length} ponto(s) em aberto.` : '',
+    ].filter(Boolean).join('\n');
+    const acao = a.soTrava ? 'Trava o mês (não há versão do mês para publicar)' : `Publica a versão final${a.anual ? ` (o ano ${mes.slice(0, 4)} inteiro)` : ''} e trava o mês`;
+    if (!await confirmarNaTela(b, `Fechar ${a.nome} de ${nomeMes(mes)}?\n\n${acao}: importar, editar e publicar ${nomeMes(mes)} só depois de reabrir.${avisos ? `\n\n${avisos}` : ''}`, { sim: avisos ? 'Fechar mesmo assim' : 'Fechar' })) return;
+    b.disabled = true; msg(a.id, a.soTrava ? 'travando…' : 'publicando…');
+    try { if (PUBLICAR[a.id]) await PUBLICAR[a.id](mes); await marcarFechado(a.id, mes); await recarregar(); }
     catch (e) { msg(a.id, `<span class="st no">${E(e.message)}</span>`); b.disabled = false; }
   };
   for (const b of document.querySelectorAll('.fech-reabrir')) b.onclick = async () => {
-    const a = fechamentoPorId[b.dataset.id];
-    if (!await confirmarNaTela(b, `Reabrir ${a.nome} de ${nomeMes(mes)}? A importação, a edição e a publicação voltam a valer. Os leitores continuam vendo o que foi publicado até você publicar de novo.`)) return;
-    try { await reabrirMes(a.id, mes); await telaFechamentoAdmin(ctx, mes); } catch (e) { msg(a.id, `<span class="st no">${E(e.message)}</span>`); }
+    const a = fechamentoPorId[b.dataset.id], motivo = await pedirMotivo(b, a, mes);
+    if (motivo == null) return;
+    try { await reabrirMes(a.id, mes, motivo); await recarregar(); } catch (e) { msg(a.id, `<span class="st no">${E(e.message)}</span>`); }
+  };
+  for (const b of document.querySelectorAll('.fech-refechar')) b.onclick = async () => {
+    const a = fechamentoPorId[b.dataset.id], l = linhaDe(a.id);
+    const motivo = `atualizar com ${l.desatualizado.map((d) => d.nome).join(', ')}`;
+    if (!await confirmarNaTela(b, `Fechar ${a.nome} de ${nomeMes(mes)} de novo?\n\nReabre, publica com os números de agora e fecha. Fica no histórico: "${motivo}".`)) return;
+    b.disabled = true; msg(a.id, 'publicando…');
+    try { await refecharMes(a.id, mes, motivo, PUBLICAR[a.id]); await recarregar(); }
+    catch (e) { msg(a.id, `<span class="st no">${E(e.message)}</span>`); b.disabled = false; }
+  };
+}
+
+function ligarProximo(mes, recarregar) {
+  const b = document.getElementById('levarProximo'), msg = document.getElementById('msgProximo');
+  if (!b) return;
+  b.onclick = async () => {
+    const prox = F.mesSeguinte(mes);
+    if (!await confirmarNaTela(b, `Gravar esses parâmetros em ${nomeMes(prox)}? Só preenche o que está vazio; o que você lançar depois vale por cima.`)) return;
+    b.disabled = true; msg.textContent = 'gravando…';
+    try {
+      const D = await import('./dados.js?v=20261209-1');
+      for (const x of await itensProximoMes(mes)) if (x.valores.length) await D.gravarParametros(x.centro, prox, Object.fromEntries(x.valores.map((v) => [v.k, v.valor])), 'mês anterior');
+      await recarregar();
+    } catch (e) { msg.innerHTML = `<span class="st no">${E(e.message)}</span>`; b.disabled = false; }
   };
 }
 
@@ -244,7 +368,7 @@ function ligarVarios(mes, fechados, recarregar) {
     if (!await confirmarNaTela(b, `Fechar ${a.nome} de ${ms.map(nomeMes).join(', ')}?\n\nPublica a versão do Hub de cada mês e trava esses meses (importar, editar e publicar só depois de reabrir).`)) return;
     b.disabled = true;
     try {
-      for (const [k, m] of ms.entries()) { msg.textContent = `fechando ${nomeMes(m)} (${k + 1} de ${ms.length})…`; await PUBLICAR[a.id](m); await marcarFechado(a.id, m); }
+      for (const [k, m] of ms.entries()) { msg.textContent = `fechando ${nomeMes(m)} (${k + 1} de ${ms.length})…`; if (PUBLICAR[a.id]) await PUBLICAR[a.id](m); await marcarFechado(a.id, m); }
       await recarregar();
     } catch (e) { msg.innerHTML = `<span class="st no">${E(e.message)}</span>`; b.disabled = false; }
   };

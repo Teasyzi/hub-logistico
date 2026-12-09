@@ -98,3 +98,20 @@ Num computador com Python e com o `hub.ini` configurado:
   - `detectar(wb, contexto)` passou a receber a tela que importa. Com `contexto = 'montagem'`, `Resumo Geral` + `Paradas` → `resumo`. O KM e as chamadas sem contexto mantêm `km_resumo`.
   - A tela da Montagem descarta tipos de outros acompanhamentos, que antes eram registrados como importados.
   - Teste: `code/tests_js/importar.test.html?resumo=<url do .xlsm>`. Passou com os dois Resumos de 23/11: CBAR (data 21/11, 9 cargas) e CCRT (data 21/11, 22 cargas).
+- **2026-12-09 · Fechamento do mês completo (pilar 5).**
+  - REPROG e Montadores entram no fechamento. Como não há versão do mês para publicar, **fechar só trava** o mês: as gravações por dia do REPROG e as listas dos Montadores daquele mês são recusadas. O estado dos Montadores fica em `mont_meta/fechamento`, porque só o admin vê esse acompanhamento. As regras do Firestore não mudam.
+  - **Ordem e dependências** (`fechamento.FECHAMENTO[].depende`):
+    - o 1x1 usa o KM;
+    - Perdas, Retorno e PES usam a Montagem;
+    - o KPI e a Gestão à vista usam os outros.
+  - Ao fechar com uma dependência aberta, o Hub avisa ("Fechar mesmo assim"). Se uma dependência for reaberta, ou fechada de novo depois, o acompanhamento que usa os números dela aparece como **desatualizado** e ganha o botão **Fechar de novo**: reabre, publica com os números de agora e fecha.
+  - **Reabrir pede o motivo**. O campo `historico` do documento de publicações guarda cada fechou/reabriu com data, quem e motivo; nada se apaga. A tela mostra o histórico do mês em cada acompanhamento.
+  - **Conferência antes de fechar** em todos os acompanhamentos, considerando só os dias úteis (feriados e folgas da Agenda):
+    - Montagem: dias sem venda ou sem Resumo; tarifa, metas e dias úteis faltando.
+    - KM: além da revisão, dias sem planejado ou sem realizado, e listagem tirada antes do fim do mês.
+    - Fill rate e Perdas: dados só até um dia antes do último dia útil; materiais sem cadastro; volume e faturamento.
+    - Retorno: sem dados ou sem volume.
+    - REPROG: dias sem publicação.
+    - Montadores: dias sem lista, por base.
+  - **Mês seguinte:** a tela mostra a tarifa e a meta de reprogramação da Montagem que ainda faltam no próximo mês, com o botão **Levar para …** (só preenche o que está vazio; a origem fica "mês anterior"). O CPK do KM já passava sozinho.
+  - Teste: `code/tests_js/fechamento.test.html` (46).
