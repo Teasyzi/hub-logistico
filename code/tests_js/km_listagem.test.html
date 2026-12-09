@@ -1,0 +1,98 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Testes da listagem de abastecimentos (KM)</title>
+<!-- Abrir servido por HTTP a partir da raiz do repo. Com ?real=/amostras/KMS.xls também lê o arquivo real (não versionado)
+     e mostra só os totais (sem placas nem nomes). -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="../../docs/css/hub.css?v=20261209-1">
+<ul id="r"></ul><p id="fim">rodando…</p><div id="quadro"></div>
+<script type="module">
+const $r = document.getElementById('r');
+let ok_ = 0, falhas = 0;
+const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${!cond && extra ? ` <code>${String(extra).replace(/</g, '&lt;')}</code>` : ''}</li>`); };
+const J = JSON.stringify;
+try {
+  const I = await import('../../docs/js/importar.js?v=20261209-1');
+  const K = await import('../../docs/js/km.js?v=20261209-1');
+  const V = await import('../../docs/js/views.js?v=20261209-1');
+
+  // ---------------- numBR
+  const casos = [['192,0', 192], ['1.295,0', 1295], ['368.170', 368170], ['7.654,0', 7654], ['87.052,260', 87052.26], ['R$591.813,01', 591813.01],
+    ['4.27', 4.27], ['1.5', 1.5], ['12', 12], ['(12,5)', -12.5], ['12,5-', -12.5], [' 1.088 ', 1088], [1088, 1088], ['', null], [null, null]];
+  for (const [e, s] of casos) ok(`numBR(${J(e)}) = ${s}`, I.numBR(e) === s, I.numBR(e));
+  ok('numBR("abc") é NaN (vira aviso, não zero)', Number.isNaN(I.numBR('abc')));
+
+  // ---------------- listagem sintética igual ao KMS.xls: cabeçalho com <BR>, total sem placa, rodapé em tabelas aninhadas
+  const td = (v) => `<TD ALIGN="RIGHT"><Font Face="Arial" Color="#080000"> ${v}</Font></TD>`;
+  const th = (v) => `<TH ALIGN="CENTER"><Font Face="Arial"><B>${v}</B></Font></TH>`;
+  const lin = (c) => `<TR>${c.map(td).join('')}</TR>\n`;
+  const cab = ['N.&nbsp;veículo', 'Tipo', 'Placa', 'Ano<BR>Fabr.', 'Data<BR>Abastec', 'Volume', 'Valor Total', 'Consumo<BR>(Kms/litro)', "Km's<BR>Percorridos", 'Km do abast.<BR>Anterior', 'N. local<BR>atual', 'Nome Local Custo aba.'];
+  const linhasHTML = [
+    ['101', 'TRUCK', 'AAA0A01', '2026', '03/11/2026', '45,000', 'R$302,40', '4,27', '192,0', '7.654,0', 'FILIAL II', 'CB SUL'],
+    ['102', 'TRUCK', 'AAA0A02', '2026', '10/11/2026', '300,000', 'R$1.900,00', '4,31', '1.295,0', '877.384,0', 'FILIAL I', 'CB BAHIA'],
+    ['103', 'TRUCK', 'AAA0A03', '2026', '11/11/2026', '30,000', 'R$200,00', '4,00', '120,0', '9.000,0', 'FILIAL II', 'CB NORTE'],
+    ['272', 'TRUCK', 'AAA0A04', '2026', '12/11/2026', '40,000', 'R$260,00', '4,10', '164,0', '5.000,0', 'MATRIZ', 'CB NORTE'],
+    ['104', 'TRUCK', 'AAA0A05', '2026', '13/11/2026', '20,000', 'R$130,00', '4,00', '80,0', '1.000,0', 'FILIAL XX', 'OUTRA EMPRESA'],
+    ['105', 'TRUCK', '', '2026', '14/11/2026', '10,000', 'R$65,00', '4,00', '40,0', '2.000,0', 'MATRIZ', 'CB NORTE'],
+    ['106', 'TRUCK', 'AAA0A06', '2026', '15/11/2026', '10,000', 'R$65,00', '4,00', '50,0', '3.000,0', 'FILIAL III', 'CB JUAZEIRO'],
+  ];
+  const total = ['', '', '', '', '', '455,00', 'R$2.922,40', '4,23', '1.941', '914.038', '', ''];
+  const rodape = `</TABLE>\n<TABLE><TR><TD><TABLE>
+<TR>${td('')}${td('<I>Vol.&nbsp;(Litros)</I>')}${td('<I>Valor</I>')}${td('<I>Consumo(Kms/L)</I>')}${td('<I>Vl.&nbsp;/&nbsp;Litro</I>')}${td('<I>Custo/Km</I>')}${td('<I>Qt&nbsp;abastecs</I>')}</TR>
+<TR>${td('Diesel&nbsp;')}${td('455,000')}${td('R$2.922,40')}${td('4,23')}${td('6,4')}${td('1,5')}${td('7')}</TR>
+<TR><TD ALIGN="RIGHT">Veículos&nbsp;abastecidos.:</TD><TD ALIGN="RIGHT">7</TD></TR></TABLE></TD></TR></TABLE>
+<TABLE><TR><TD><TABLE><TR><TD>Parâmetros:</TD></TR>
+<TR><TD ALIGN="RIGHT">Período&nbsp;dos&nbsp;abastecimentos:</TD><TD>01/11/2026&nbsp;a&nbsp;30/11/2026</TD></TR>
+<TR><TD ALIGN="RIGHT">C.&nbsp;C.&nbsp;do&nbsp;Abastecimento:</TD><TD>10</TD></TR></TABLE></TD></TR><TABLE>`;
+  const html = `<TABLE border="1"><thead><TR>${cab.map(th).join('')}</TR></thead>\n${linhasHTML.map(lin).join('')}${lin(total)}${rodape}`;
+  const L = I.lerListagemHTML(html);
+  ok('lê 5 linhas válidas (o 272 entra na leitura; sai só no cálculo)', L.linhas.length === 5, L.linhas.length);
+  ok('"1.295,0" lido como 1295 km em Barreiras', L.linhas.find((x) => x.unidade === 'CBAR')?.km === 1295);
+  ok('linha de total = 1.941 km', L.total?.km === 1941, J(L.total));
+  ok('2 ignoradas: unidade não reconhecida e sem placa', L.ignoradas.length === 2 && /unidade não reconhecida/.test(L.ignoradas[0].motivo) && L.ignoradas[1].motivo === 'sem placa', J(L.ignoradas));
+  ok('rodapé: período 01/11 a 30/11/2026, C.C. 10, 7 abastecimentos, 7 veículos',
+    J(L.rodape?.periodo) === J({ de: '2026-11-01', ate: '2026-11-30' }) && L.rodape.cc === '10' && L.rodape.abastecimentos === 7 && L.rodape.veiculos === 7, J(L.rodape));
+  ok('lerKMsHTML continua devolvendo só a lista', Array.isArray(I.lerKMsHTML(html)) && I.lerKMsHTML(html).length === 5);
+
+  const C = K.conferirListagemKM(L);
+  ok('conferência fecha: 1.821 lidos + 120 ignorados = 1.941 do arquivo', C.situacao === 'ok' && C.kmLido === 1821 && C.kmIgnorado === 120 && C.difKm === 0 && C.difQt === 0, J({ s: C.situacao, kmLido: C.kmLido, ign: C.kmIgnorado, difKm: C.difKm, difQt: C.difQt }));
+  ok('CB Norte: 2 abastecimentos, 284 km, 272 fora com 164, realizado 120', (() => { const p = C.porUnidade.NORTE; return p.abastecimentos === 2 && p.km === 284 && p.foraKm === 164 && p.realizado === 120; })(), J(C.porUnidade.NORTE));
+  ok('realizado total = 1.657 (sem o 272)', C.realizado === 1657, C.realizado);
+
+  const L2 = I.lerListagemHTML(html.replace("<TR>" + total.map(td).join('') + "</TR>", lin(['', '', '', '', '', '', '', '', '2.941', '', '', ''])));
+  const C2 = K.conferirListagemKM(L2);
+  ok('total do arquivo diferente → situação "diferenca", faltam 1.000 km', C2.situacao === 'diferenca' && C2.difKm === 1000, J({ s: C2.situacao, dif: C2.difKm }));
+
+  const quadro = V.quadroListagemKM(C, L.ignoradas);
+  ok('quadro mostra "Fecha com o total do arquivo", o período e as ignoradas', /Fecha com o total do arquivo/.test(quadro) && /01\/11\/2026 a 30\/11\/2026/.test(quadro) && /2 linha\(s\) ignorada/.test(quadro));
+  document.getElementById('quadro').innerHTML = `<h2>Prévia sintética</h2>${quadro}`;
+
+  // ---------------- TXT (sem rodapé): lê, mas avisa que não há total para conferir
+  const txt = ["N. veículo\tPlaca\tData Abastec\tKm's Percorridos\tN. local atual\tNome Local Custo aba.", '101\tAAA0A01\t03/11/2026\t1.088\tMATRIZ\tCB NORTE', '102\tAAA0A02\t04/11/2026\t200,5\tFILIAL II\tCB SUL'].join('\r\n');
+  const T = I.lerListagemTXT(txt);
+  ok('TXT: "1.088" lido como 1088 (antes virava 1,088)', T.linhas[0].km === 1088 && T.linhas[1].km === 200.5, J(T.linhas.map((x) => x.km)));
+  ok('TXT sem total → situação "sem_total"', K.conferirListagemKM(T).situacao === 'sem_total');
+
+  // ---------------- Montagem N/S: linha com placa e sem km vai para as ignoradas (antes sumia sem aviso)
+  const ws = XLSX.utils.aoa_to_sheet([[], [], [], ['CARGA', 'AREA', 'PLACA', 'VEIC', 'MOTORISTA', '', '', '', 'KM'],
+    ['C1', 'ROTA X', 'AAA0A01', '101', 'MOT A', '', '', '', 120], ['C2', 'ROTA Y', 'AAA0A02', '102', 'MOT B', '', '', '', null]]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '3');
+  const R = I.lerRotasMontagemKM(wb, '2026-11');
+  ok('Montagem: 1 rota e 1 linha ignorada "sem km"', R.length === 1 && R.ignoradas?.length === 1 && R.ignoradas[0].motivo === 'sem km', J({ n: R.length, ign: R.ignoradas }));
+  ok('quadroRotasKM mostra a linha fora do planejado', /1 linha\(s\) fora do planejado/.test(V.quadroRotasKM(R)));
+
+  // ---------------- arquivo real (opcional): só totais
+  const url = new URLSearchParams(location.search).get('real');
+  if (url) {
+    const buf = await (await fetch(url)).arrayBuffer();
+    const x = await I.lerArquivo(new File([buf], decodeURIComponent(url.split('/').pop())), {});
+    const c = K.conferirListagemKM(x.listagem);
+    const fmt = (v) => (v == null ? '–' : v.toLocaleString('pt-BR'));
+    ok(`real: ${fmt(c.linhas)} linhas, ${fmt(c.ignoradas)} ignoradas, total do arquivo ${fmt(c.kmArquivo)} km, lidos ${fmt(c.kmLido)} → ${c.situacao}`, c.situacao === 'ok');
+    $r.insertAdjacentHTML('beforeend', `<li>por unidade: ${Object.values(c.porUnidade).map((p) => `${p.nome} ${fmt(p.km)} (272: ${fmt(p.foraKm)}) → realizado ${fmt(p.realizado)}`).join(' · ')}</li>
+<li>período ${J(c.periodo)} · C.C. ${c.cc} · rodapé ${fmt(c.qtArquivo)} abastecimentos · ${fmt(c.veiculos)} veículos · realizado total ${fmt(c.realizado)}</li>`);
+    document.getElementById('quadro').insertAdjacentHTML('beforeend', `<h2>Arquivo real</h2>${V.quadroListagemKM(c, []).replace(/<details[\s\S]*<\/details>/, '')}`);
+  }
+} catch (e) { ok('erro: ' + e.message + ' ' + (e.stack || ''), false); }
+document.getElementById('fim').textContent = `${ok_} ok, ${falhas} falha(s)`;
+</script>

@@ -1,17 +1,18 @@
 // Central de Importação — análise: só lê. Reconhece cada arquivo do dia, lê com os mesmos leitores das abas
 // Importar de cada acompanhamento e diz para quais acompanhamentos ele vai, com unidade, período e avisos.
 // Nada é gravado aqui: cada destino guarda em 'lido' o que o leitor leu, e central_gravar.js grava.
-import { detectar, ehListagemHTML, lerKMsTXT, lerKMsHTML, lerRotasMontagemKM, lerPlanejamentoKM, mesDoNomeKM, lerResumo, lerVenda, lerRetorno,
-  lerMontagemLegada, lerReprogLegada } from './importar.js?v=20261203-4';
-import { lerArquivoTX } from './transportes.js?v=20261203-4';
-import { lerArquivoFR } from './fillrate.js?v=20261203-4';
-import { lerArquivoGV } from './gestao.js?v=20261203-4';
-import { lerArquivoKPI } from './kpi.js?v=20261203-4';
-import { lerPlanilhaPerdas } from './perdas.js?v=20261203-4';
-import { lerArquivoRetorno } from './retorno.js?v=20261203-4';
-import { ehTxtRP, lerTxtRP, lerPlanilhaRP } from './reprog.js?v=20261203-4';
-import { lerListaDiaria } from './montadores.js?v=20261203-4';
-import { ehConsultaCargas, lerConsultaCargas } from './cargas.js?v=20261203-4';
+import { detectar, ehListagemHTML, lerListagemTXT, lerListagemHTML, lerRotasMontagemKM, lerPlanejamentoKM, mesDoNomeKM, lerResumo, lerVenda, lerRetorno,
+  lerMontagemLegada, lerReprogLegada } from './importar.js?v=20261209-1';
+import { lerArquivoTX } from './transportes.js?v=20261209-1';
+import { lerArquivoFR } from './fillrate.js?v=20261209-1';
+import { lerArquivoGV } from './gestao.js?v=20261209-1';
+import { lerArquivoKPI } from './kpi.js?v=20261209-1';
+import { lerPlanilhaPerdas } from './perdas.js?v=20261209-1';
+import { lerArquivoRetorno } from './retorno.js?v=20261209-1';
+import { ehTxtRP, lerTxtRP, lerPlanilhaRP } from './reprog.js?v=20261209-1';
+import { lerListaDiaria } from './montadores.js?v=20261209-1';
+import { ehConsultaCargas, lerConsultaCargas } from './cargas.js?v=20261209-1';
+import { conferirListagemKM } from './km.js?v=20261209-1';
 
 export const ACOMPANHAMENTOS = {
   montagem: { nome: 'Montagem de Cargas', link: '#/montagem/importar', conferir: '#/montagem/resumo' },
@@ -87,8 +88,13 @@ const deS = (r) => { if (r.erro) throw new Error(r.erro); return r.v; };
 
 const kmRotas = (rotas, rotulo) => {
   const extras = rotas.filter((r) => r.secao && r.secao !== 'ROTAS DO DIA').length;
+  // Linhas sem km ou sem placa: as de ROTAS DO DIA (ou sem seção: Sul e DLs) são rotas que entrariam no planejado → aviso;
+  // as das outras seções (cross, recargas…) já ficam fora do planejado → só nota.
+  const ign = rotas.ignoradas || [], doDia = ign.filter((x) => !x.secao || x.secao === 'ROTAS DO DIA');
   return { unidades: unicos(rotas.map((r) => r.unidade)), dias: dias(rotas.map((r) => r.data)), linhas: rotas.length,
-    detalhe: `${rotas.length} ${rotulo}${extras ? ` (${extras} fora de "ROTAS DO DIA")` : ''}` };
+    detalhe: `${rotas.length} ${rotulo}${extras ? ` (${extras} fora de "ROTAS DO DIA")` : ''}`,
+    avisos: doDia.length ? [`${doDia.length} linha(s) com carga e sem km${doDia.some((x) => x.motivo === 'sem placa') ? ' ou sem placa' : ''} nas rotas do dia: ficam fora do planejado (${[...new Set(doDia.map((x) => x.data))].sort().map((d) => d.slice(8, 10) + '/' + d.slice(5, 7)).join(', ')})`] : [],
+    notas: ign.length > doDia.length ? [`${ign.length - doDia.length} linha(s) sem km em cross, recargas e outras seções (já fora do planejado)`] : [] };
 };
 const tx1x1 = (x) => {
   const conta = x.cargas.filter((c) => !c.fora).length, fora = x.cargas.length - conta;
@@ -190,7 +196,7 @@ function destinosDe(tipo, c) {
       });
       const km = destino('km', 'rotas planejadas (Resumo)', () => {
         const rotas = lerPlanejamentoKM(wb, mesArq, null), r = { ...kmRotas(rotas, 'cargas'), lido: rotas };
-        if (r.dias.length > 1) r.avisos = [`o Resumo trouxe ${r.dias.length} dias diferentes`];
+        if (r.dias.length > 1) r.avisos = [...r.avisos, `o Resumo trouxe ${r.dias.length} dias diferentes`];
         if (r.dias[0] > c.hoje) r.avisos = [...(r.avisos || []), 'data do Resumo depois de hoje: confira se é o dia certo'];
         return r;
       });
@@ -294,9 +300,18 @@ function destinosDe(tipo, c) {
       })];
     case 'abastecimentos':
       return [destino('km', 'realizado (abastecimentos)', () => {
-        const ls = c.abastecimentos;
-        return { unidades: unicos(ls.map((l) => l.unidade)), dias: dias(ls.map((l) => l.data)), linhas: ls.length, detalhe: `${ls.length} abastecimentos`,
-          notas: ['reimportar substitui os dias que a listagem cobre'], lido: ls };
+        // lido = listagem completa {linhas, ignoradas, total, rodape}; conferencia = o que entra, o que fica fora e se fecha.
+        const x = c.abastecimentos, ls = x.linhas, cf = conferirListagemKM(x);
+        const km = (v) => Math.round(v).toLocaleString('pt-BR');
+        const fecha = cf.situacao === 'ok' ? ` · ${km(cf.kmArquivo)} km = total do arquivo ✓` : '';
+        const avisos = [
+          ...(cf.situacao === 'diferenca' ? [`não fecha com o total do arquivo: lidos ${km(cf.kmLido + cf.kmIgnorado)} de ${km(cf.kmArquivo)} km${cf.difQt ? `, ${cf.difQt} abastecimento(s) de diferença` : ''}${cf.foraDoPeriodo ? `, ${cf.foraDoPeriodo} linha(s) fora do período` : ''}`] : []),
+          ...(cf.situacao === 'sem_total' ? ['o arquivo não traz a linha de total: sem conferência'] : []),
+          ...(cf.ignoradas ? [`${cf.ignoradas} linha(s) ignorada(s) (${km(cf.kmIgnorado)} km): veja a conferência`] : []),
+        ];
+        const per = cf.periodo ? `reimportar substitui o período do arquivo (${cf.periodo.de.split('-').reverse().join('/')} a ${cf.periodo.ate.split('-').reverse().join('/')})` : 'reimportar substitui os dias que a listagem cobre';
+        return { unidades: unicos(ls.map((l) => l.unidade)), dias: dias(ls.map((l) => l.data)), linhas: ls.length, detalhe: `${ls.length} abastecimentos${fecha}`,
+          avisos, notas: [per, ...(cf.foraN ? [`veículo 272: ${km(cf.foraKm)} km fora do realizado`] : [])], conferencia: cf, lido: x };
       })];
     case 'vdpdr007':
       return [destino('reprog', 'pedidos reprogramados do dia', () => {
@@ -327,11 +342,11 @@ export async function analisarArquivo(file, opcoes = {}) {
     if (/\.txt$/i.test(nome)) {
       const t = new TextDecoder('windows-1252').decode(buf);
       if (ehTxtRP(t)) return fechar({ ...base, tipo: 'vdpdr007' }, { vdpdr: lerTxtRP(t, nome), hoje, dataArquivo });
-      return fechar({ ...base, tipo: 'abastecimentos' }, { abastecimentos: lerKMsTXT(t), hoje, dataArquivo });
+      return fechar({ ...base, tipo: 'abastecimentos' }, { abastecimentos: lerListagemTXT(t), hoje, dataArquivo });
     }
     if (ehListagemHTML(inicio)) {
       const html = new TextDecoder('windows-1252').decode(buf);
-      if (/data\s*(<br\s*\/?>)?\s*abastec/i.test(html)) return fechar({ ...base, tipo: 'abastecimentos' }, { abastecimentos: lerKMsHTML(html), hoje, dataArquivo });
+      if (/data\s*(<br\s*\/?>)?\s*abastec/i.test(html)) return fechar({ ...base, tipo: 'abastecimentos' }, { abastecimentos: lerListagemHTML(html), hoje, dataArquivo });
       return { ...base, erro: 'Página HTML que não é a listagem de abastecimentos.' };
     }
     const wb = XLSX.read(buf, { type: 'array', cellDates: false, cellFormula: false, cellStyles: false });

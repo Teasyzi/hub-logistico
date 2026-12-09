@@ -1,7 +1,7 @@
 // Renderização. Funções puras: dados -> HTML. Visual inspirado nas planilhas dos acompanhamentos.
-import { UNIDADES } from './dados.js?v=20261203-4';
-import { faixaDe, DIAS_CRITICO } from './cargas.js?v=20261203-4';
-import { buscaIdaVoltaKM, descreverAjusteKM, idaDaRota, idaNaRotaKM, nomeMotoristaKM, rotaNaSecao, semAtribuicaoKM, SECOES_PADRAO_KM } from './km.js?v=20261203-4';
+import { UNIDADES } from './dados.js?v=20261209-1';
+import { faixaDe, DIAS_CRITICO } from './cargas.js?v=20261209-1';
+import { buscaIdaVoltaKM, descreverAjusteKM, idaDaRota, idaNaRotaKM, nomeMotoristaKM, rotaNaSecao, semAtribuicaoKM, SECOES_PADRAO_KM } from './km.js?v=20261209-1';
 
 export const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -592,4 +592,44 @@ export function confirmarNaTela(ancora, texto, { sim = 'Confirmar', nao = 'Cance
     box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     box.querySelectorAll('button').forEach((b) => { b.onclick = () => { box.remove(); ok(b.dataset.r === '1'); }; });
   });
+}
+
+// ---------------------------------------------------------------- KM: conferência da listagem antes de gravar
+// conf = km.conferirListagemKM(listagem); ignoradas = listagem.ignoradas. Mostra o que foi lido por unidade, o que fica
+// fora do realizado (veículo 272), as linhas ignoradas com o motivo e se tudo fecha com a linha de total do arquivo.
+const fdA = (iso) => (iso ? `${fdata(iso)}/${iso.slice(0, 4)}` : '–');
+export function quadroListagemKM(conf, ignoradas = []) {
+  const k = (x) => (x == null ? '–' : fd(x, Number.isInteger(Math.round(x * 100) / 100) ? 0 : 1));
+  const sit = conf.situacao === 'ok' ? '<span class="st ok">✓ Fecha com o total do arquivo</span>'
+    : conf.situacao === 'sem_total' ? '<span class="st no">O arquivo não traz a linha de total: confira os números abaixo com o relatório.</span>'
+      : `<span class="st no">✕ Não fecha com o arquivo${conf.difKm ? `: faltam ${E(k(conf.difKm))} km` : ''}${conf.difQt ? ` · ${fi(conf.difQt)} abastecimento(s) a mais no rodapé` : ''}${conf.foraDoPeriodo ? ` · ${fi(conf.foraDoPeriodo)} linha(s) fora do período` : ''}</span>`;
+  const us = Object.values(conf.porUnidade).filter((p) => p.abastecimentos);
+  const lin = (p) => `<tr><td class="t">${E(p.nome)}</td><td>${fi(p.abastecimentos)}</td><td>${k(p.km)}</td><td>${p.foraN ? `${k(p.foraKm)} <span class="small">(${fi(p.foraN)})</span>` : '–'}</td><td><b>${k(p.realizado)}</b></td></tr>`;
+  const info = [
+    conf.periodo ? `Período do arquivo: <b>${fdA(conf.periodo.de)} a ${fdA(conf.periodo.ate)}</b> (reimportar substitui esse período)` : `Sem período no arquivo: reimportar substitui de ${fdA(conf.primeiroDia)} a ${fdA(conf.ultimoDia)}`,
+    conf.cc != null ? `C.C. ${E(conf.cc)}` : '', conf.veiculos != null ? `${fi(conf.veiculos)} veículos` : '',
+    conf.combustiveis.length ? conf.combustiveis.map((c) => `${E(c.nome)}: ${fi(c.abastecimentos)}`).join(' · ') : '',
+  ].filter(Boolean).join(' · ');
+  const ign = ignoradas.length ? `<details class="pd-mais"><summary>${fi(ignoradas.length)} linha(s) ignorada(s) · ${k(conf.kmIgnorado)} km</summary>
+<div class="tw"><table><thead><tr><th>Linha</th><th class="t">Motivo</th><th class="t">Data</th><th class="t">Veículo</th><th>Km</th></tr></thead><tbody>
+${ignoradas.slice(0, 100).map((x) => `<tr><td>${fi(x.linha)}</td><td class="t">${E(x.motivo)}</td><td class="t">${x.data ? fdA(x.data) : '–'}</td><td class="t">${E(x.veiculo || '–')}</td><td>${k(x.km)}</td></tr>`).join('')}
+</tbody></table></div>${ignoradas.length > 100 ? `<p class="small">… e mais ${fi(ignoradas.length - 100)}.</p>` : ''}</details>` : '';
+  return `<p>${sit}</p><div class="tw"><table class="km-conf"><thead><tr><th class="t">Unidade (Nome Local Custo)</th><th>Abastecimentos</th><th>Km lidos</th><th>Veículo 272 · fora</th><th>Entra no realizado</th></tr></thead><tbody>
+${us.map(lin).join('')}
+<tr class="tot"><td class="t">Total lido</td><td>${fi(conf.linhas)}</td><td>${k(conf.kmLido)}</td><td>${conf.foraN ? k(conf.foraKm) : '–'}</td><td><b>${k(conf.realizado)}</b></td></tr>
+<tr><td class="t">Linhas ignoradas</td><td>${fi(conf.ignoradas)}</td><td>${k(conf.kmIgnorado)}</td><td></td><td></td></tr>
+<tr class="tot"><td class="t">Total do arquivo (rodapé)</td><td>${conf.qtArquivo == null ? '–' : fi(conf.qtArquivo)}</td><td>${k(conf.kmArquivo)}</td><td></td><td></td></tr>
+</tbody></table></div><p class="small">${info}</p><p class="small">O veículo 272 (equipamentos) fica fora do realizado, como as rotas de equipamentos ficam fora do planejado.</p>${ign}`;
+}
+
+// Rotas lidas (montagem N/S, Resumo BA/JN, planilha antiga) para a prévia: por unidade, dias e linhas ignoradas.
+export function quadroRotasKM(rotas) {
+  const por = {};
+  for (const r of rotas) { const p = (por[r.unidade] ||= { n: 0, km: 0, dias: new Set() }); p.n++; p.km += Number(r.km) || 0; p.dias.add(r.data); }
+  const ign = rotas.ignoradas || [];
+  const lin = Object.entries(por).map(([u, p]) => { const ds = [...p.dias].sort();
+    return `<tr><td class="t">${E(u)}</td><td>${fi(p.n)}</td><td>${fi(Math.round(p.km))}</td><td class="t">${fi(ds.length)} dia(s) · ${fdA(ds[0])} a ${fdA(ds.at(-1))}</td></tr>`; }).join('');
+  return `<div class="tw"><table class="km-conf"><thead><tr><th class="t">Unidade</th><th>Rotas</th><th>Km das rotas</th><th class="t">Dias</th></tr></thead><tbody>${lin}</tbody></table></div>
+${ign.length ? `<details class="pd-mais"><summary>${fi(ign.length)} linha(s) fora do planejado (sem km ou sem placa)</summary><div class="tw"><table><thead><tr><th class="t">Data</th><th class="t">Seção</th><th class="t">Carga</th><th class="t">Motivo</th></tr></thead><tbody>
+${ign.slice(0, 100).map((x) => `<tr><td class="t">${fdA(x.data)}</td><td class="t">${E(x.secao || '–')}</td><td class="t">${E(x.carga || '–')}</td><td class="t">${E(x.motivo)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
 }

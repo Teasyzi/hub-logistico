@@ -4,33 +4,33 @@ import { auth } from './firebase.js';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import * as D from './dados.js?v=20261203-4';
-import { lerArquivo, num } from './importar.js?v=20261203-4';
-import * as V from './views.js?v=20261203-4';
-import { hojeKM } from './km.js?v=20261203-4';
-import { rotearPerdas } from './perdas_telas.js?v=20261203-4';
-import { rotearRetorno } from './retorno_telas.js?v=20261203-4';
-import { rotearFR } from './fillrate_telas.js?v=20261203-4';
-import { rotearTX } from './transportes_telas.js?v=20261203-4';
-import { rotearGV } from './gestao_telas.js?v=20261203-4';
-import { rotearRP } from './reprog_telas.js?v=20261203-4';
-import { rotearKPI } from './kpi_telas.js?v=20261203-4';
-import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261203-4';
-import { rotearCentral } from './central_telas.js?v=20261203-4';
-import { diasDoMes } from './calc.js?v=20261203-4';
-import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261203-4';
-import { exportarPES } from './exportar_pes.js?v=20261203-4';
-import { exportarMontagem } from './exportar_montagem.js?v=20261203-4';
-import { exportarKM } from './exportar_km.js?v=20261203-4';
-import { conectarModeloExportacao } from './modelos.js?v=20261203-4';
-import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261203-4';
-import { exportarMontadores } from './exportar_montadores.js?v=20261203-4';
-import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261203-4';
-import { baixarCargas } from './exportar_cargas.js?v=20261203-4';
-import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261203-4';
-import { leitoresPainel } from './dados_painel.js?v=20261203-4';
-import { gravarAjusteTX } from './dados_transportes.js?v=20261203-4';
-import { rotearFechamento, aplicarTravaFechamento } from './fechamento_telas.js?v=20261203-4';
+import * as D from './dados.js?v=20261209-1';
+import { lerArquivo, num } from './importar.js?v=20261209-1';
+import * as V from './views.js?v=20261209-1';
+import { hojeKM, conferirListagemKM } from './km.js?v=20261209-1';
+import { rotearPerdas } from './perdas_telas.js?v=20261209-1';
+import { rotearRetorno } from './retorno_telas.js?v=20261209-1';
+import { rotearFR } from './fillrate_telas.js?v=20261209-1';
+import { rotearTX } from './transportes_telas.js?v=20261209-1';
+import { rotearGV } from './gestao_telas.js?v=20261209-1';
+import { rotearRP } from './reprog_telas.js?v=20261209-1';
+import { rotearKPI } from './kpi_telas.js?v=20261209-1';
+import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261209-1';
+import { rotearCentral } from './central_telas.js?v=20261209-1';
+import { diasDoMes } from './calc.js?v=20261209-1';
+import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261209-1';
+import { exportarPES } from './exportar_pes.js?v=20261209-1';
+import { exportarMontagem } from './exportar_montagem.js?v=20261209-1';
+import { exportarKM } from './exportar_km.js?v=20261209-1';
+import { conectarModeloExportacao } from './modelos.js?v=20261209-1';
+import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261209-1';
+import { exportarMontadores } from './exportar_montadores.js?v=20261209-1';
+import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261209-1';
+import { baixarCargas } from './exportar_cargas.js?v=20261209-1';
+import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261209-1';
+import { leitoresPainel } from './dados_painel.js?v=20261209-1';
+import { gravarAjusteTX } from './dados_transportes.js?v=20261209-1';
+import { rotearFechamento, aplicarTravaFechamento } from './fechamento_telas.js?v=20261209-1';
 
 const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
@@ -641,25 +641,53 @@ async function telaKMImportar() {
 <div class="drop" id="drop"><p>Arraste a listagem de abastecimentos (KMS.xls ou .txt) e as planilhas de rotas aqui ou selecione os arquivos</p><input type="file" id="arqs" multiple accept=".txt,.xls,.xlsx,.xlsm"></div><div id="res"></div>
 <h2>Últimas importações de KM</h2><div id="histKM">${hist}</div>`);
   const drop = document.getElementById('drop');
+  // Duas etapas: (1) ler todos os arquivos e mostrar a prévia (o que foi lido, o que ficou de fora e a conferência
+  // com o total do arquivo); (2) gravar só depois do clique em Gravar.
   const processar = async (files) => {
-    let rows = '';
+    const res = document.getElementById('res'), opcoes = { mes: document.getElementById('mesImport').value, unidade: document.getElementById('unidadeImport').value };
+    res.innerHTML = '<p class="small">Lendo os arquivos…</p>';
+    const lidos = [];
     for (const f of files) {
       try {
-        const x = await lerArquivo(f, { mes: document.getElementById('mesImport').value, unidade: document.getElementById('unidadeImport').value });
+        const x = await lerArquivo(f, opcoes);
+        if (x.tipo === 'escala_1x1') throw new Error('Esta é a escala de motoristas e ajudantes: não tem km e vai no Transportes 1x1. No KM de Barreiras e Juazeiro, o planejado vem do Resumo de Planejamento de cada um.');
+        if (!['km_abastecimentos', 'km_rotas', 'km_resumo', 'km_historico'].includes(x.tipo)) throw new Error('Formato não reconhecido como arquivo de KM.');
+        const conf = x.listagem ? conferirListagemKM(x.listagem) : null;
+        lidos.push({ f, x, conf });
+      } catch (e) { lidos.push({ f, erro: e.message }); }
+    }
+    const nome = { km_abastecimentos: 'Listagem de abastecimentos (realizado)', km_rotas: 'Montagem das cargas (planejado)', km_resumo: 'Resumo de Planejamento (planejado)', km_historico: 'Planilha KM Planejado x Realizado (antiga)' };
+    const blocos = lidos.map(({ f, x, conf, erro }) => {
+      if (erro) return `<section class="bloco"><div class="faixa">${V.E(f.name)}</div><div class="corpo"><span class="st no">${V.E(erro)}</span></div></section>`;
+      const partes = [];
+      if (x.rotas?.length) partes.push(`<h3>Rotas</h3>${V.quadroRotasKM(x.rotas)}`);
+      if (conf) partes.push(`<h3>Abastecimentos</h3>${V.quadroListagemKM(conf, x.listagem.ignoradas)}`);
+      if (x.tipo === 'km_historico' && x.tabelas) partes.push('<p class="small">Traz também o cadastro de ida e volta e os apelidos dos motoristas, que passam a valer para todos os meses.</p>');
+      return `<section class="bloco"><div class="faixa">${V.E(f.name)} · ${V.E(nome[x.tipo])}</div><div class="corpo">${partes.join('') || '<p class="small">Nenhuma linha.</p>'}</div></section>`;
+    }).join('');
+    const validos = lidos.filter((l) => !l.erro);
+    const naoFecha = validos.filter((l) => l.conf?.situacao === 'diferenca').length;
+    res.innerHTML = `<h2>Prévia da importação</h2><p class="sub">Nada foi gravado ainda. Confira e clique em Gravar.</p>${blocos}
+<p><button class="btn" id="gravarKM" type="button" ${validos.length ? '' : 'disabled'}>${naoFecha ? 'Gravar mesmo assim' : 'Gravar'} ${validos.length} arquivo(s)</button> <button class="btn sec" id="cancelarKM" type="button">Cancelar</button></p>${naoFecha ? `<p class="small"><span class="st no">${naoFecha} listagem(ns) não fecha(m) com o total do arquivo.</span></p>` : ''}`;
+    document.getElementById('cancelarKM').onclick = () => { res.innerHTML = ''; document.getElementById('arqs').value = ''; };
+    document.getElementById('gravarKM').onclick = (ev) => { ev.target.disabled = true; gravar(validos); };
+  };
+  const gravar = async (lidos) => {
+    let rows = '';
+    for (const { f, x, conf } of lidos) {
+      try {
         let n = 0, tipo = x.tipo;
         // Dia da extração: o menor entre a data do arquivo e hoje. O realizado desse dia fica fora do acumulado.
         const hoje = hojeKM(), doArquivo = f.lastModified ? new Date(f.lastModified - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) : hoje;
         const extraidoEm = doArquivo < hoje ? doArquivo : hoje;
-        if (x.tipo === 'km_abastecimentos') n = await D.gravarAbastecimentosKM(x.linhas, extraidoEm);
-        else if (['km_rotas', 'km_resumo', 'km_historico'].includes(x.tipo)) {
+        if (x.tipo === 'km_abastecimentos') n = await D.gravarAbastecimentosKM(x.linhas, extraidoEm, x.listagem?.rodape?.periodo || null);
+        else {
           n = await D.gravarRotasKM(x.rotas);
           // A planilha antiga também traz a listagem de abastecimentos na aba Consulta.
           if (x.tipo === 'km_historico' && x.linhas?.length) n += await D.gravarAbastecimentosKM(x.linhas, extraidoEm);
           // …e a tabela de ida e volta e os apelidos, que passam a valer para todos os meses.
           if (x.tipo === 'km_historico' && x.tabelas) tipo += ` · ida e volta de ${await D.gravarTabelasKM(x.tabelas)} motoristas`;
         }
-        else if (x.tipo === 'escala_1x1') throw new Error('Esta é a escala de motoristas e ajudantes: não tem km e vai no Transportes 1x1. No KM de Barreiras e Juazeiro, o planejado vem do Resumo de Planejamento de cada um.');
-        else throw new Error('Formato não reconhecido como arquivo de KM.');
         // Período = dias que o arquivo trouxe (não o mês escolhido na tela), com a unidade; avisos ficam gravados no log.
         const datas = [...(x.rotas || []), ...(x.linhas || [])].map((r) => r.data).filter(Boolean).sort();
         const unids = [...new Set([...(x.rotas || []), ...(x.linhas || [])].map((r) => r.unidade).filter(Boolean))].join(',');
@@ -668,7 +696,10 @@ async function telaKMImportar() {
         if (!n) avisos.push('nenhuma linha gravada');
         if (x.tipo === 'km_resumo' && new Set(datas).size > 1) avisos.push(`o Resumo trouxe ${new Set(datas).size} dias diferentes`);
         if (x.tipo === 'km_resumo' && datas.length && datas[0] > hoje) avisos.push('data do Resumo depois de hoje: confira se é o dia certo');
-        await D.registrarImportacao({ arquivo: f.name, tipo, linhas: n, periodo, avisos, acompanhamento: 'km' });
+        if (conf?.situacao === 'diferenca') avisos.push(`a listagem não fecha com o total do arquivo (${V.fi(conf.kmLido + conf.kmIgnorado)} de ${V.fi(conf.kmArquivo)} km)`);
+        if (conf?.ignoradas) avisos.push(`${conf.ignoradas} linha(s) da listagem ignorada(s)`);
+        const conferencia = conf ? { situacao: conf.situacao, kmArquivo: conf.kmArquivo, kmLido: conf.kmLido, kmIgnorado: conf.kmIgnorado, realizado: conf.realizado, foraKm: conf.foraKm, periodo: conf.periodo } : null;
+        await D.registrarImportacao({ arquivo: f.name, tipo, linhas: n, periodo, avisos, acompanhamento: 'km', ...(conferencia ? { conferencia } : {}) });
         rows += `<tr><td class="t">${V.E(f.name)}</td><td>${V.E(tipo)} · ${V.E(periodo)}</td><td>${n}</td><td class="st ${avisos.length ? 'no' : 'ok'}">Importado${avisos.length ? `: ${V.E(avisos.join('; '))}` : ''}</td></tr>`;
       } catch (e) { rows += `<tr><td class="t">${V.E(f.name)}</td><td colspan="3" class="st no">${V.E(e.message)}</td></tr>`; }
     }

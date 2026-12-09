@@ -19,6 +19,24 @@ export function num(v) {
   return pct ? x / 100 : x;
 }
 
+// Número dos relatórios brasileiros (listagem de abastecimentos, planilhas coladas): vírgula decimal e ponto de milhar.
+// "1.295,0" → 1295 · "368.170" → 368170 (ponto sem vírgula com grupos de 3 dígitos é milhar) · "4.27" → 4,27 ·
+// "R$591.813,01" → 591813,01 · "(12,5)" e "12,5-" → −12,5. Vazio → null; texto que não é número → NaN (para avisar).
+export function numBR(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v === 'boolean') return +v;
+  let s = String(v).replace(/[\s ]/g, '').replace(/^R\$/i, '');
+  if (!s) return null;
+  const neg = /^-|-$/.test(s) || /^\(.*\)$/.test(s);
+  s = s.replace(/^[-(]+|[-)]+$/g, '').replace(/^R\$/i, '');
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+  const x = parseFloat(s);
+  return neg ? -x : x;
+}
+
 export function texto(v) {
   if (v == null || v === '') return null;
   if (typeof v === 'number' && Number.isInteger(v)) return String(v);
@@ -107,62 +125,113 @@ const custoKM = (s) => ({ 'cb norte': 'NORTE', 'cb sul': 'SUL', 'cb bahia': 'CBA
 const categoriaMotorista = (s) => /freteiro/i.test(String(s || '')) ? 'FRETEIRO'
   : /generico/i.test(normKM(s)) ? 'MOTORISTA GENERICO' : /extra/i.test(normKM(s)) ? 'EXTRA' : 'NORMAL';
 
+// Listagem de abastecimentos completa: {linhas, ignoradas, total, rodape}.
+//   linhas    = abastecimentos que entram no KM (como antes);
+//   ignoradas = [{linha, motivo, km, data, veiculo}] — linhas do arquivo que não entram, com o motivo;
+//   total     = linha de total da listagem (sem placa e sem data): {km, volume} — a soma da coluna Km's Percorridos;
+//   rodape    = quadro do fim do .xls: {periodo: {de, ate}, cc, combustiveis: [{nome, volume, abastecimentos}],
+//               abastecimentos (soma dos combustíveis), veiculos}. Sem esse quadro (TXT), null.
 // TXT de abastecimentos: tabulado e exportado em Windows-1252/latin-1.
-export function lerKMsTXT(textoArquivo) {
-  const ls = String(textoArquivo).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
+export function lerListagemTXT(textoArquivo) {
+  const ls = String(textoArquivo).replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim());
   if (ls.length < 2) throw new Error('Arquivo de KM vazio ou sem linhas de dados.');
-  return lerAbastecimentos(ls[0].split('\t'), ls.slice(1).map((l) => l.split('\t')), 'no TXT');
+  const cols = ls.map((l) => l.split('\t').map((v) => v.trim()));
+  return { ...lerAbastecimentosCompleto(cols[0], cols.slice(1), 'no TXT'), rodape: rodapeListagem(cols) };
 }
+export const lerKMsTXT = (textoArquivo) => lerListagemTXT(textoArquivo).linhas;
 
 // A mesma listagem salva como .xls (KMS.xls): na verdade é uma tabela HTML em Windows-1252. As quebras de linha
-// do cabeçalho (<br>) viram espaço; o rodapé "Parâmetros" não tem placa e fica de fora.
+// do cabeçalho (<br>) viram espaço. Depois da linha de total vêm o quadro por combustível e os "Parâmetros".
 export const ehListagemHTML = (inicio) => /^\s*<(table|html|!doctype)/i.test(inicio);
-export function lerKMsHTML(html) {
+export function lerListagemHTML(html) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   for (const br of doc.querySelectorAll('br')) br.replaceWith(' ');
-  const ls = [...doc.querySelectorAll('tr')].map((tr) => [...tr.querySelectorAll('td,th')].map((td) => td.textContent.replace(/\s+/g, ' ').trim()));
+  // Só as células da própria linha; célula que embrulha outra tabela (o rodapé) fica vazia, para não virar um texto só.
+  const ls = [...doc.querySelectorAll('tr')].map((tr) => [...tr.children].filter((c) => /^T[DH]$/.test(c.tagName))
+    .map((td) => (td.querySelector('table') ? '' : td.textContent.replace(/\s+/g, ' ').trim())));
   const i = ls.findIndex((r) => r.some((v) => /^data abastec/.test(normKM(v))));
   if (i < 0) throw new Error('Não achei o cabeçalho da listagem de abastecimentos (Data Abastec) no .xls.');
-  return lerAbastecimentos(ls[i], ls.slice(i + 1), 'no .xls');
+  return { ...lerAbastecimentosCompleto(ls[i], ls.slice(i + 1), 'no .xls'), rodape: rodapeListagem(ls.slice(i + 1)) };
+}
+export const lerKMsHTML = (html) => lerListagemHTML(html).linhas;
+
+// Quadro do fim da listagem: cabeçalho "… Vol. (Litros) … Qt abastecs" seguido de uma linha por combustível;
+// "Período dos abastecimentos: 01/11/2026 a 30/11/2026"; "C. C. do Abastecimento: 10"; "Veículos abastecidos.: 110".
+function rodapeListagem(ls) {
+  const r = { periodo: null, cc: null, combustiveis: [], abastecimentos: null, veiculos: null };
+  let cabComb = null;
+  for (const l of ls) {
+    if (!l || !l.length) continue;
+    const n = l.map(normKM), rot = n[0] || '';
+    const iQt = n.findIndex((x) => x === 'qt abastecs');
+    if (iQt >= 0) { cabComb = { qt: iQt, vol: n.findIndex((x) => /^vol/.test(x)) }; continue; }
+    if (cabComb) {
+      if (texto(l[0]) && l.length > cabComb.qt) {
+        const qt = numBR(l[cabComb.qt]);
+        if (Number.isFinite(qt)) r.combustiveis.push({ nome: texto(l[0]), volume: cabComb.vol >= 0 ? numBR(l[cabComb.vol]) : null, abastecimentos: qt });
+      }
+      cabComb = null; continue;
+    }
+    if (/^periodo dos abastecimentos/.test(rot)) {
+      const m = String(l[1] ?? l[0]).match(/(\d{1,2}\/\d{1,2}\/\d{2,4})\D+(\d{1,2}\/\d{1,2}\/\d{2,4})/);
+      if (m) r.periodo = { de: iso(m[1]), ate: iso(m[2]) };
+    } else if (/^c c do abastecimento/.test(rot)) r.cc = texto(l[1]);
+    else if (/^veiculos abastecidos/.test(rot)) { const v = numBR(l[1]); r.veiculos = Number.isFinite(v) ? v : null; }
+  }
+  if (r.combustiveis.length) r.abastecimentos = r.combustiveis.reduce((s, c) => s + c.abastecimentos, 0);
+  return r.periodo || r.combustiveis.length || r.cc != null ? r : null;
 }
 
-// Mesma leitura para o TXT e para a aba `Consulta` da planilha antiga (a listagem colada a partir da linha 3).
-function lerAbastecimentos(cabecalho, registros, onde) {
+// Mesma leitura para o TXT, o .xls e a aba `Consulta` da planilha antiga (a listagem colada a partir da linha 3).
+function lerAbastecimentosCompleto(cabecalho, registros, onde) {
   const cab = cabecalho.map(normKM);
   const idx = (f) => cab.findIndex((c) => f.test(c));
   const col = {
     placa: idx(/^placa$/), veiculo: idx(/^n veiculo$|^veiculo$/), data: idx(/^data abastec/), km: idx(/^km s percorridos$|^kms percorridos$|^km percorridos$/),
-    local: idx(/^n local atual$|^local atual$/), custo: idx(/^nome local custo/), motorista: idx(/^nome motorista$|^motorista$/),
+    local: idx(/^n local atual$|^local atual$/), custo: idx(/^nome local custo/), motorista: idx(/^nome motorista$|^motorista$/), volume: idx(/^volume$/),
   };
   if (col.data < 0 || col.km < 0 || col.local < 0) throw new Error(`Não reconheci as colunas Data Abastec, Km's Percorridos e N. local atual ${onde}.`);
-  const saida = [];
-  for (const a of registros) {
-    if (!a) continue;
+  const linhas = [], ignoradas = [];
+  let total = null;
+  for (let k = 0; k < registros.length; k++) {
+    const a = registros[k];
+    if (!a || a.every((v) => texto(v) == null)) continue;
+    const placa = texto(a[col.placa]), data = iso(a[col.data]), kmBruto = a[col.km], km = numBR(kmBruto);
+    // Linha de total: sem placa e sem data, com a soma da coluna Km's Percorridos. Depois dela vem só o rodapé.
+    if (!placa && !data) {
+      if (Number.isFinite(km) && km !== 0) { total = { km, volume: col.volume >= 0 ? numBR(a[col.volume]) : null }; break; }
+      continue;
+    }
+    const veiculo = col.veiculo >= 0 ? texto(a[col.veiculo]) : null;
+    const ignora = (motivo) => ignoradas.push({ linha: k + 1, motivo, km: Number.isFinite(km) ? km : 0, data, veiculo });
+    if (!placa) { ignora('sem placa'); continue; }
+    if (!data) { ignora(`data ilegível ("${texto(a[col.data]) ?? ''}")`); continue; }
+    if (Number.isNaN(km)) { ignora(`km ilegível ("${texto(kmBruto)}")`); continue; }
+    if (km < 0) { ignora('km negativo'); continue; }
     // A planilha oficial soma pelo "Nome Local Custo" (CB NORTE…). Ele difere do "N. local atual" quando um
     // veículo de uma unidade abastece em outra (ex.: out/26, veículo da CB Norte com local FILIAL II).
     const unidade = (col.custo >= 0 && custoKM(a[col.custo])) || centroKM(a[col.local]);
-    const data = iso(a[col.data]), placa = texto(a[col.placa]);
-    if (!unidade || !data || !placa) continue; // ignora o total final, sem placa
-    const km = num(a[col.km]);
-    if (km < 0) continue;
-    const abastecimento = { unidade, data, km };
+    if (!unidade) { ignora(`unidade não reconhecida (custo "${col.custo >= 0 ? texto(a[col.custo]) ?? '' : ''}", local "${texto(a[col.local]) ?? ''}")`); continue; }
+    const abastecimento = { unidade, data, km: km ?? 0 };
     // Nº do veículo: identifica o caminhão dos equipamentos (272), que fica fora do realizado.
     if (col.veiculo >= 0 && texto(a[col.veiculo])) abastecimento.veiculo = texto(a[col.veiculo]);
     if (unidade === 'NORTE' || unidade === 'SUL') {
       abastecimento.placa = placa.toUpperCase();
       if (col.motorista >= 0 && texto(a[col.motorista])) abastecimento.motorista = texto(a[col.motorista]);
     }
-    saida.push(abastecimento);
+    linhas.push(abastecimento);
   }
-  return saida;
+  return { linhas, ignoradas, total };
 }
 
-export function lerConsultaHistoricoKM(wb) {
+// Aba Consulta da planilha antiga (a listagem colada): mesma leitura, sem o rodapé. Sem a aba → null.
+export function lerConsultaListagemKM(wb) {
   const ls = linhas(wb.Sheets['Consulta']);
   const i = ls.findIndex((r) => r && r.some((v) => /^data abastec/.test(normKM(v))));
-  if (i < 0) return [];
-  return lerAbastecimentos(ls[i].map((v) => v ?? ''), ls.slice(i + 1), 'na aba Consulta');
+  if (i < 0) return null;
+  return { ...lerAbastecimentosCompleto(ls[i].map((v) => v ?? ''), ls.slice(i + 1), 'na aba Consulta'), rodape: null };
 }
+export const lerConsultaHistoricoKM = (wb) => lerConsultaListagemKM(wb)?.linhas || [];
 
 const valorCelula = (ws, ref) => ws?.[ref]?.v ?? null;
 function dataAbaKM(nome, mes) {
@@ -193,8 +262,9 @@ function secaoKM(titulo) {
 }
 
 // Montagens Norte/Sul: os campos são lidos por posição porque os rótulos da Sul estão deslocados.
+// Devolve a lista de rotas; a lista leva junto `ignoradas` ([{data, carga, motivo, km}]) para a prévia.
 export function lerRotasMontagemKM(wb, mes) {
-  const saida = [];
+  const saida = [], ignoradas = [];
   let unidadeArquivo = null;
   for (const nome of wb.SheetNames) {
     const ws = wb.Sheets[nome], data = dataAbaKM(nome, mes);
@@ -213,11 +283,16 @@ export function lerRotasMontagemKM(wb, mes) {
     for (const r of ls.slice(4)) {
       if (r && texto(r[4]) && !texto(r[1]) && !texto(r[2]) && !num(r[norte ? 8 : 13])) { secao = secaoKM(r[4]); continue; }
       const km = num(r[norte ? 8 : 13]);
-      if (!km || !r[2]) continue;
+      // Linha com placa e sem km (ou com km e sem placa) não entra no planejado: fica na lista de ignoradas da prévia.
+      if (!km || !r[2]) {
+        if (r && (texto(r[2]) || km)) ignoradas.push({ data, secao, carga: texto(r[0]), motivo: !km ? 'sem km' : 'sem placa', km: km || 0 });
+        continue;
+      }
       saida.push({ unidade: norte ? 'NORTE' : 'SUL', data, secao, carga: texto(r[0]), area: texto(r[1]), placa: String(r[2]).trim().toUpperCase(), veiculo: texto(r[3]), motorista: texto(r[4]), km, idaVolta: null });
     }
   }
   if (!saida.length) throw new Error('Não encontrei as rotas Norte/Sul. Confira as abas diárias e selecione o mês de referência.');
+  saida.ignoradas = ignoradas;
   return saida;
 }
 
@@ -226,15 +301,19 @@ function lerResumoKM(wb, unidade) {
   if (!ws) throw new Error('Resumo Geral não encontrado.');
   const ls = linhas(ws), data = iso(valorCelula(ws, 'C8'));
   if (!data) throw new Error('A data do Resumo não está em C8.');
-  const saida = [];
+  const saida = [], ignoradas = [];
   for (const r of ls.slice(10)) {
     const motorista = texto(r[4]), km = num(r[10]);
     const categoria = categoriaMotorista(motorista);
-    if (!texto(r[1]) || !km) continue;
+    if (!texto(r[1]) || !km) {
+      if (texto(r[1]) && !/^(carga|total)/.test(normKM(r[1]))) ignoradas.push({ data, carga: texto(r[1]), motivo: 'sem km', km: 0 });
+      continue;
+    }
     // Não guardar crachá/veículo para BA/JN. O nome fica restrito ao admin para lookup de ida e volta;
     // ele não é usado para atribuir abastecimentos nem aparece no detalhe/público.
     saida.push({ unidade, data, carga: texto(r[1]), area: texto(r[5]), motorista, categoria, km, idaVolta: null });
   }
+  saida.ignoradas = ignoradas;
   return saida;
 }
 
@@ -404,14 +483,15 @@ export function lerReprogLegada(wb) {
 }
 
 export async function lerArquivo(file, opcoes = {}) {
+  // Listagem de abastecimentos: linhas + o lido completo (ignoradas, total, rodapé) para a conferência antes de gravar.
   if (/\.txt$/i.test(file.name)) {
-    const textoArquivo = new TextDecoder('windows-1252').decode(await file.arrayBuffer());
-    return { tipo: 'km_abastecimentos', linhas: lerKMsTXT(textoArquivo) };
+    const listagem = lerListagemTXT(new TextDecoder('windows-1252').decode(await file.arrayBuffer()));
+    return { tipo: 'km_abastecimentos', linhas: listagem.linhas, listagem };
   }
   const buf = await file.arrayBuffer();
   if (ehListagemHTML(new TextDecoder('windows-1252').decode(buf.slice(0, 512)))) {
     const html = new TextDecoder('windows-1252').decode(buf);
-    if (/data\s*(<br\s*\/?>)?\s*abastec/i.test(html)) return { tipo: 'km_abastecimentos', linhas: lerKMsHTML(html) };
+    if (/data\s*(<br\s*\/?>)?\s*abastec/i.test(html)) { const listagem = lerListagemHTML(html); return { tipo: 'km_abastecimentos', linhas: listagem.linhas, listagem }; }
   }
   const wb = XLSX.read(buf, { type: 'array', cellDates: false, cellFormula: false, cellStyles: false });
   const tipo = detectar(wb, opcoes.contexto);
@@ -422,6 +502,6 @@ export async function lerArquivo(file, opcoes = {}) {
   if (tipo === 'montagem') return { tipo, ...lerMontagemLegada(wb) };
   if (tipo === 'reprog') return { tipo, reprog: lerReprogLegada(wb) };
   if (tipo === 'km_rotas' || tipo === 'km_resumo') return { tipo, rotas: lerPlanejamentoKM(wb, mesDoNomeKM(file.name, opcoes.mes), opcoes.unidade === 'AUTO' ? null : opcoes.unidade) };
-  if (tipo === 'km_historico') return { tipo, rotas: lerPlanejamentoHistoricoKM(wb), linhas: lerConsultaHistoricoKM(wb), tabelas: lerIdaVoltaHistoricoKM(wb) };
+  if (tipo === 'km_historico') { const listagem = lerConsultaListagemKM(wb); return { tipo, rotas: lerPlanejamentoHistoricoKM(wb), linhas: listagem?.linhas || [], listagem, tabelas: lerIdaVoltaHistoricoKM(wb) }; }
   return { tipo: null };
 }

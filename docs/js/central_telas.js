@@ -1,12 +1,12 @@
 // Central de Importação (só admin). Solta-se todos os arquivos do dia; o Hub diz o que é cada um e para quais
 // acompanhamentos vai (análise, nada gravado). Depois o admin confere, desmarca o que não quer e clica em
 // "Gravar marcados": cada destino é gravado como na aba Importar dele (central_gravar.js), com um lote no log.
-import { E, fi, nomeMes } from './views.js?v=20261203-4';
-import { analisarLote, ACOMPANHAMENTOS, UNIDADES } from './central.js?v=20261203-4';
-import { gravarLote } from './central_gravar.js?v=20261203-4';
-import { importacoesRecentes } from './dados.js?v=20261203-4';
-import { lerAgenda } from './dados_agenda.js?v=20261203-4';
-import { seloAgenda } from './agenda_telas.js?v=20261203-4';
+import { E, fi, nomeMes, quadroListagemKM } from './views.js?v=20261209-1';
+import { analisarLote, ACOMPANHAMENTOS, UNIDADES } from './central.js?v=20261209-1';
+import { gravarLote } from './central_gravar.js?v=20261209-1';
+import { importacoesRecentes } from './dados.js?v=20261209-1';
+import { lerAgenda } from './dados_agenda.js?v=20261209-1';
+import { seloAgenda } from './agenda_telas.js?v=20261209-1';
 
 const fdBR = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 function periodo(d) {
@@ -33,7 +33,9 @@ function linhasArquivo(a, i) {
   return a.destinos.map((d, j) => {
     const ac = ACOMPANHAMENTOS[d.ac];
     const notas = (d.notas || []).length ? `<div class="small cm-nota">${d.notas.map(E).join(' · ')}</div>` : '';
-    const st = d.erro ? `<span class="st no">${E(d.erro)}</span>` : `${E(d.detalhe || '')}${avisos(d.avisos)}${notas}`;
+    // Listagem de abastecimentos: a conferência completa (por unidade, 272, ignoradas, total do arquivo) fica num "abrir".
+    const conf = d.conferencia ? `<details class="pd-mais"><summary>conferência da listagem</summary>${quadroListagemKM(d.conferencia, d.lido?.ignoradas || [])}</details>` : '';
+    const st = d.erro ? `<span class="st no">${E(d.erro)}</span>` : `${E(d.detalhe || '')}${avisos(d.avisos)}${notas}${conf}`;
     const chk = d.erro ? '' : `<input type="checkbox" class="cm-chk" data-i="${i}" data-j="${j}" ${marcadoPadrao(d) ? 'checked' : ''} aria-label="Gravar ${E(a.arquivo)} em ${E(ac.nome)}">`;
     return `<tr class="cm-l-${d.erro ? 'erro' : d.avisos.length ? 'aviso' : 'ok'}"><td>${chk}</td>${j === 0 ? cab : ''}<td class="t"><b>${E(ac.nome)}</b><div class="small">${E(d.oque)}</div></td>
 <td class="t">${E(unidades(d))}</td><td class="t">${E(periodo(d))}</td><td>${fi(d.linhas)}</td><td class="t">${st}</td></tr>`;

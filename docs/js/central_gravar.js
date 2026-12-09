@@ -1,20 +1,20 @@
 // Central de Importação — gravação (Fase 2). Cada destino é gravado com as MESMAS funções e na mesma ordem que a aba
 // Importar do acompanhamento usa, e entra no log de importação com o acompanhamento dele (a Agenda e os históricos de
 // cada aba continuam iguais), mais o lote da Central e origem 'central'.
-import * as D from './dados.js?v=20261203-4';
-import * as T from './dados_transportes.js?v=20261203-4';
-import * as F from './dados_fillrate.js?v=20261203-4';
-import * as P from './dados_perdas.js?v=20261203-4';
-import * as R from './dados_retorno.js?v=20261203-4';
-import * as K from './dados_kpi.js?v=20261203-4';
-import * as G from './dados_gestao.js?v=20261203-4';
-import * as RP from './dados_reprog.js?v=20261203-4';
-import { REVENDAS_RP, revendaPeloCadastroRP } from './reprog.js?v=20261203-4';
-import { montarFoto } from './cargas.js?v=20261203-4';
-import { importarMontadoresArquivos } from './montadores.js?v=20261203-4';
-import { hojeKM } from './km.js?v=20261203-4';
-import { nomeMes } from './views.js?v=20261203-4';
-import { UNIDADES } from './central.js?v=20261203-4';
+import * as D from './dados.js?v=20261209-1';
+import * as T from './dados_transportes.js?v=20261209-1';
+import * as F from './dados_fillrate.js?v=20261209-1';
+import * as P from './dados_perdas.js?v=20261209-1';
+import * as R from './dados_retorno.js?v=20261209-1';
+import * as K from './dados_kpi.js?v=20261209-1';
+import * as G from './dados_gestao.js?v=20261209-1';
+import * as RP from './dados_reprog.js?v=20261209-1';
+import { REVENDAS_RP, revendaPeloCadastroRP } from './reprog.js?v=20261209-1';
+import { montarFoto } from './cargas.js?v=20261209-1';
+import { importarMontadoresArquivos } from './montadores.js?v=20261209-1';
+import { hojeKM } from './km.js?v=20261209-1';
+import { nomeMes } from './views.js?v=20261209-1';
+import { UNIDADES } from './central.js?v=20261209-1';
 
 const fd = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const fdA = (iso) => `${fd(iso)}/${iso.slice(0, 4)}`;
@@ -38,9 +38,12 @@ async function gravarUm(a, d, ctx) {
       return { linhas: n, texto: `${n} rotas`, avisos, log: { tipo: a.tipo === 'resumo_dl' ? 'km_resumo' : 'km_rotas', periodo: `${us ? `${us} · ` : ''}${faixa(ds)}` } };
     }
     case 'abastecimentos>km': {
-      const hoje = hojeKM(), extraidoEm = a.dataArquivo < hoje ? a.dataArquivo : hoje;
-      const n = await D.gravarAbastecimentosKM(x, extraidoEm), ds = datas(x.map((r) => r.data)), us = [...new Set(x.map((r) => r.unidade))].join(',');
-      return { linhas: n, texto: `${n} abastecimentos · extração ${fd(extraidoEm)}`, avisos: n ? [] : ['nenhuma linha gravada'], log: { tipo: 'km_abastecimentos', periodo: `${us} · ${faixa(ds)}` } };
+      // x = listagem completa {linhas, rodape…}; o período do rodapé define o que a reimportação substitui.
+      const hoje = hojeKM(), extraidoEm = a.dataArquivo < hoje ? a.dataArquivo : hoje, ls = x.linhas, cf = d.conferencia;
+      const n = await D.gravarAbastecimentosKM(ls, extraidoEm, x.rodape?.periodo || null), ds = datas(ls.map((r) => r.data)), us = [...new Set(ls.map((r) => r.unidade))].join(',');
+      const conferencia = cf ? { situacao: cf.situacao, kmArquivo: cf.kmArquivo, kmLido: cf.kmLido, kmIgnorado: cf.kmIgnorado, realizado: cf.realizado, foraKm: cf.foraKm, periodo: cf.periodo } : null;
+      return { linhas: n, texto: `${n} abastecimentos · extração ${fd(extraidoEm)}`, avisos: [...(n ? [] : ['nenhuma linha gravada']), ...(d.avisos || []).filter((t) => !/^repete o que/.test(t))],
+        log: { tipo: 'km_abastecimentos', periodo: `${us} · ${faixa(ds)}`, ...(conferencia ? { conferencia } : {}) } };
     }
     // ---------------- Transportes 1x1 (como telaImportar do 1x1)
     case 'montagem_da>transportes': case 'escala_dl>transportes': {

@@ -9,7 +9,7 @@
 export const UNIDADES_TX = { NORTE: 'CB Norte', SUL: 'CB Sul', CBAR: 'DL Barreiras', CCRT: 'DL Juazeiro' };
 export const DAS_TX = ['NORTE', 'SUL'];
 export const DLS_TX = ['CBAR', 'CCRT'];
-import { aplicarMesclasTX, aplicarKMNaCargaTX, LIMITE_KM_MESCLA } from './rotas_ns.js?v=20261203-4';
+import { aplicarMesclasTX, aplicarKMNaCargaTX, LIMITE_KM_MESCLA } from './rotas_ns.js?v=20261209-1';
 export const META_CUB_TX = { NORTE: 450, SUL: 450, CBAR: 400, CCRT: 400 };
 export const TOLERANCIA_TX = 1.05;
 export const FAIXA_ABONO_TX = 20;

@@ -12,13 +12,13 @@ import { db, auth } from './firebase.js';
 import {
   collection, doc, getDoc, getDocs, query, where, writeBatch, setDoc, addDoc, serverTimestamp, orderBy, limit,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { calcular, motivos } from './calc.js?v=20261203-4';
-import { placarPES } from './pes.js?v=20261203-4';
-import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261203-4';
-import { lerVinculoTX } from './dados_rotas_ns.js?v=20261203-4';
-import { garantirAberto } from './dados_fechamento.js?v=20261203-4';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261203-4';
-import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261203-4';
+import { calcular, motivos } from './calc.js?v=20261209-1';
+import { placarPES } from './pes.js?v=20261209-1';
+import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261209-1';
+import { lerVinculoTX } from './dados_rotas_ns.js?v=20261209-1';
+import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-1';
+import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261209-1';
 
 export const UNIDADES = {
   CBAR: { nome: 'DL Barreiras', cor: 1 },
@@ -370,13 +370,14 @@ export async function gravarTabelasKM(tabelas) {
   return n;
 }
 
-async function gravarParcialKM(unidade, mes, tipo, linhas, extra = {}) {
+async function gravarParcialKM(unidade, mes, tipo, linhas, extra = {}, faixa = null) {
   const ref = refKM(unidade, mes), atual = (await getDoc(ref)).data() || {};
   const base = atual[tipo] || [];
   const datas = new Set(linhas.map((x) => x.data));
-  // Abastecimentos: a listagem nova substitui todo o período que ela cobre (do primeiro ao último dia do arquivo
-  // no mês). Assim um lançamento digitado depois, corrigido (km trocado) ou apagado no sistema não fica duplicado.
-  const ds = [...datas].sort(), de = ds[0], ate = ds.at(-1);
+  // Abastecimentos: a listagem nova substitui todo o período que ela cobre no mês: o "Período dos abastecimentos"
+  // do rodapé (faixa) ou, sem ele, do primeiro ao último dia do arquivo. Assim um lançamento digitado depois,
+  // corrigido (km trocado) ou apagado no sistema não fica duplicado, nem sobra num dia que agora não tem abastecimento.
+  const ds = [...datas].sort(), de = faixa?.de ?? ds[0], ate = faixa?.ate ?? ds.at(-1);
   const keep = tipo === 'rotas' ? base.filter((x) => !datas.has(x.data))
     : base.filter((x) => x.data < de || x.data > ate);
   // Se ficaram dias depois do arquivo (listagem mais antiga que a já gravada), a data de extração não volta para trás.
@@ -393,13 +394,26 @@ export async function gravarRotasKM(linhas) {
 }
 
 // extraidoEm: dia em que a listagem foi tirada do sistema. O realizado desse dia ainda está incompleto e fica fora do acumulado.
-export async function gravarAbastecimentosKM(linhas, extraidoEm = null) {
-  await garantirAberto('km', linhas.map((x) => x.data));
+// periodo = {de, ate} do rodapé da listagem ("Período dos abastecimentos"): os meses que ele cobre são substituídos
+// inteiros dentro do período, nas unidades que o arquivo traz (uma unidade ausente do arquivo não é apagada).
+export async function gravarAbastecimentosKM(linhas, extraidoEm = null, periodo = null) {
+  const fx = periodo?.de && periodo?.ate && periodo.de <= periodo.ate ? periodo : null;
   const grupos = new Map();
   for (const a of linhas) { const k = `${a.unidade}|${a.data.slice(0, 7)}`; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(a); }
-  for (const [k, as] of grupos) { const [c, m] = k.split('|'); await gravarParcialKM(c, m, 'abastecimentos', as, extraidoEm ? { extracaoAbastecimentos: extraidoEm } : {}); }
+  if (fx) {
+    const unidades = new Set(linhas.map((a) => a.unidade));
+    for (let m = fx.de.slice(0, 7); m <= fx.ate.slice(0, 7); m = mesSeguinteKM(m)) for (const c of unidades) if (!grupos.has(`${c}|${m}`)) grupos.set(`${c}|${m}`, []);
+  }
+  await garantirAberto('km', [...linhas.map((x) => x.data), ...[...grupos.keys()].map((k) => k.split('|')[1])]);
+  for (const [k, as] of grupos) {
+    const [c, m] = k.split('|');
+    const faixa = fx ? { de: fx.de > `${m}-01` ? fx.de : `${m}-01`, ate: fx.ate < `${m}-31` ? fx.ate : `${m}-31` } : null;
+    if (!as.length && !faixa) continue;
+    await gravarParcialKM(c, m, 'abastecimentos', as, extraidoEm ? { extracaoAbastecimentos: extraidoEm } : {}, faixa);
+  }
   return linhas.length;
 }
+const mesSeguinteKM = (mes) => { const [a, m] = mes.split('-').map(Number); return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`; };
 
 export async function lerParametrosKM(unidade, mes) {
   const [base, doMes] = await Promise.all([lerBaseKM(unidade), getDoc(doc(db, 'km_parametro', `${unidade}_${mes}`)).then((s) => s.data()?.valores || {})]);

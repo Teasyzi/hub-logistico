@@ -1,6 +1,6 @@
 // Cálculo puro do acompanhamento KM planejado × realizado.
-import { diasDoMes } from './calc.js?v=20261203-4';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261203-4';
+import { diasDoMes } from './calc.js?v=20261209-1';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-1';
 
 export const UNIDADES_KM = {
   NORTE: { nome: 'CB Norte', local: 'MATRIZ', cor: 1 },
@@ -134,6 +134,41 @@ export function equipamentoKM(r, placasFora = new Set()) {
   return null;
 }
 export const abastecimentoForaKM = (a) => veiculoFora(a.veiculo);
+
+// Conferência da listagem de abastecimentos contra ela mesma, antes de gravar (cálculo puro).
+// listagem = {linhas, ignoradas, total, rodape} (importar.lerListagemHTML/TXT ou a aba Consulta).
+// Fecha quando: km das linhas lidas + km das ignoradas = linha de total do arquivo, e a quantidade de linhas
+// (lidas + ignoradas) = "Qt abastecs" do rodapé. Por unidade: o que entra no realizado e o que fica fora (veículo 272).
+export function conferirListagemKM(listagem) {
+  const { linhas = [], ignoradas = [], total = null, rodape = null } = listagem || {};
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const porUnidade = Object.fromEntries(Object.keys(UNIDADES_KM).map((u) => [u, { unidade: u, nome: UNIDADES_KM[u].nome, abastecimentos: 0, km: 0, foraN: 0, foraKm: 0, realizado: 0 }]));
+  const datas = [];
+  for (const a of linhas) {
+    const p = porUnidade[a.unidade], km = Number(a.km) || 0;
+    if (!p) continue;
+    p.abastecimentos++; p.km += km;
+    if (abastecimentoForaKM(a)) { p.foraN++; p.foraKm += km; } else p.realizado += km;
+    if (a.data) datas.push(a.data);
+  }
+  datas.sort();
+  const soma = (k) => r2(Object.values(porUnidade).reduce((s, p) => s + p[k], 0));
+  const kmLido = soma('km'), kmIgnorado = r2(ignoradas.reduce((s, x) => s + (Number(x.km) || 0), 0));
+  const kmArquivo = total?.km ?? null, qtArquivo = rodape?.abastecimentos ?? null;
+  const difKm = kmArquivo == null ? null : r2(kmArquivo - kmLido - kmIgnorado);
+  const difQt = qtArquivo == null ? null : qtArquivo - linhas.length - ignoradas.length;
+  const periodo = rodape?.periodo || null;
+  const foraDoPeriodo = periodo ? linhas.filter((a) => a.data < periodo.de || a.data > periodo.ate).length : 0;
+  const meses = [...new Set(datas.map((d) => d.slice(0, 7)))];
+  // Situação: 'ok' fecha com o arquivo; 'diferenca' não fecha; 'sem_total' o arquivo não trouxe total para conferir.
+  const situacao = kmArquivo == null ? 'sem_total' : Math.abs(difKm) < 0.5 && (difQt == null || difQt === 0) && !foraDoPeriodo ? 'ok' : 'diferenca';
+  return {
+    porUnidade, linhas: linhas.length, kmLido, ignoradas: ignoradas.length, kmIgnorado, kmArquivo, difKm, qtArquivo, difQt,
+    realizado: soma('realizado'), foraN: Object.values(porUnidade).reduce((s, p) => s + p.foraN, 0), foraKm: soma('foraKm'),
+    periodo, cc: rodape?.cc ?? null, veiculos: rodape?.veiculos ?? null, combustiveis: rodape?.combustiveis || [],
+    primeiroDia: datas[0] || null, ultimoDia: datas.at(-1) || null, meses, foraDoPeriodo, situacao,
+  };
+}
 
 // Seções da Montagem Norte que entram no planejado (as rotas sem seção, como Sul e DLs, sempre entram).
 export const SECOES_PADRAO_KM = ['ROTAS DO DIA'];

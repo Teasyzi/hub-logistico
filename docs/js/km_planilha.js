@@ -3,11 +3,13 @@
 // FILIAL I, FILIAL III) com a linha das datas e as linhas KM'S PLANEJADO / KM'S REALIZADO / DIF. KM'S; depois da
 // coluna TOTAL vêm MÉDIA e CUSTO DISPERSÃO (na linha da diferença). CPK = custo ÷ diferença.
 // Monta o placar no mesmo formato do publicado pelo Hub (agregadoPublicado em km.js). Cálculo puro.
-import { UNIDADES_KM } from './km.js?v=20261203-4';
+import { UNIDADES_KM } from './km.js?v=20261209-1';
+import { numBR } from './importar.js?v=20261209-1';
 
 const BLOCOS = { NORTE: 'MATRIZ', SUL: 'FILIAL II', CBAR: 'FILIAL I', CCRT: 'FILIAL III' };
 const txt = (v) => String(v ?? '').trim();
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(String(v ?? '').replace(',', '.')) || 0);
+// Célula com texto ("1.234,56", "1.234") também vale; "-" ou vazio = 0.
+const num = (v) => { const x = numBR(v); return Number.isFinite(x) ? x : 0; };
 const isoSerial = (n) => new Date(Math.round((n - 25569) * 864e5)).toISOString().slice(0, 10);
 
 function linhas(ws) {
