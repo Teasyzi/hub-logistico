@@ -10,7 +10,7 @@
 import {
   abrirModeloXlsm, lerAbaXlsm, definirNumeroSeExistirXlsm, definirNumeroCriandoXlsm, definirTextoSeExistirXlsm, baixarModeloXlsm,
   preencherTabelaXlsm, restaurarFormulasLinhaXlsm,
-} from './xlsm.js?v=20261209-2';
+} from './xlsm.js?v=20261209-3';
 
 export const serialExcel = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86400000);
 const colunaDia = (dia) => {
@@ -27,30 +27,44 @@ const AJUSTE = 'AJUSTE DO HUB';
 // Unidade do Hub → aba de planejado, "Nome Local Custo" (Consulta!M), local e célula do CPK na Analise por dia.
 // colunas = colunas da tabela de dados (as de apoio, mais à direita, ficam); semFormula = fórmulas do modelo que não
 // valem para as linhas novas (na de Juazeiro, M/N/O da linha 2 apontam para a linha 25).
+// Norte/Sul: F = motorista como veio na montagem, Q = nome do cadastro (o que o Hub usa); I = ida e volta do Hub.
+// Barreiras/Juazeiro: C:L = as colunas do Resumo Geral (carga, veículo, crachá, motorista, área, entregas, volume,
+// cubos, cap cubos, distância); O (Barreiras) = ida e volta do Hub; L (Juazeiro) = KM TOTAL com a ida e volta.
+const vazioSeNulo = (v) => (v == null ? '' : v);
+const colunasResumo = (r) => ({ C: r.carga, D: r.veiculo || r.placa, E: vazioSeNulo(r.cracha), F: r.motoristaRelatorio || r.motorista, G: r.rota,
+  H: vazioSeNulo(r.entregas), I: vazioSeNulo(r.volume), J: vazioSeNulo(r.cubos), K: vazioSeNulo(r.capCubos) });
+const linhaNS = (r) => ({ B: serialExcel(r.data), C: r.rota, D: r.placa, E: num(r.veiculo), F: r.motoristaRelatorio || r.motorista, G: r.km, I: r.ida, Q: r.motorista });
 export const ABAS_KM = {
-  NORTE: { aba: 'Planejado Norte', custo: 'CB NORTE', local: 'MATRIZ', cpk: 'AZ3', colunas: 'A B C D E F G H I J K L M N O P Q R',
-    linha: (r) => ({ B: serialExcel(r.data), C: r.rota, D: r.placa, E: num(r.veiculo), F: r.motorista, G: r.km, I: r.ida, Q: r.motorista }) },
-  SUL: { aba: 'Planejado Sul', custo: 'CB SUL', local: 'FILIAL II', cpk: 'AZ4', colunas: 'A B C D E F G H I J K L M N O P Q R',
-    linha: (r) => ({ B: serialExcel(r.data), C: r.rota, D: r.placa, E: num(r.veiculo), F: r.motorista, G: r.km, I: r.ida, Q: r.motorista }) },
+  NORTE: { aba: 'Planejado Norte', custo: 'CB NORTE', local: 'MATRIZ', cpk: 'AZ3', colunas: 'A B C D E F G H I J K L M N O P Q R', linha: linhaNS },
+  SUL: { aba: 'Planejado Sul', custo: 'CB SUL', local: 'FILIAL II', cpk: 'AZ4', colunas: 'A B C D E F G H I J K L M N O P Q R', linha: linhaNS },
   CBAR: { aba: 'Planejado Barreiras', custo: 'CB BAHIA', local: 'FILIAL I', cpk: 'AZ5', colunas: 'A B C D E F G H I J K L M N O P Q R S T U',
-    linha: (r) => ({ B: serialExcel(r.data), C: r.carga, D: r.veiculo || r.placa, F: r.motorista, G: r.rota, L: r.km, O: r.ida }) },
+    linha: (r) => ({ B: serialExcel(r.data), ...colunasResumo(r), L: r.km, O: r.ida }) },
   CCRT: { aba: 'Planejado Juazeiro', custo: 'CB JUAZEIRO', local: 'FILIAL III', cpk: 'AZ6', colunas: 'A B C D E F G H I J K L M N O P Q', semFormula: ['M', 'N', 'O'],
-    linha: (r) => ({ B: serialExcel(r.data), C: r.carga, D: r.veiculo || r.placa, F: r.motorista, G: r.rota, L: r.km + r.ida }) },
+    linha: (r) => ({ B: serialExcel(r.data), ...colunasResumo(r), L: r.km + r.ida }) },
 };
 const ajustePlanejado = (c, a) => ABAS_KM[c].linha({ data: a.data, rota: AJUSTE, carga: AJUSTE, placa: '', veiculo: '', motorista: AJUSTE, km: a.planejado, ida: 0 });
 
+// Linha da listagem de abastecimentos na Consulta (B:O, como colada do sistema). M = unidade em que o Hub contou o
+// abastecimento (a Analise soma por ela); L = "N. local atual" da listagem.
+const linhaConsulta = (a, cfg) => ({ B: num(a.veiculo), C: vazioSeNulo(a.tipo), D: a.placa, E: num(a.ano), F: serialExcel(a.data), G: vazioSeNulo(a.volume),
+  H: vazioSeNulo(a.valor), I: vazioSeNulo(a.consumo), J: a.km, K: vazioSeNulo(a.kmAnterior), L: a.local || cfg.local, M: cfg.custo, O: a.motorista });
+
 // Linhas das abas de dados (puro, para testar): {Consulta: [...], 'Planejado Norte': [...], …}.
 export function linhasAbasKM(resultado) {
-  const out = { Consulta: [] };
+  const out = { Consulta: [] }, ajustesReal = [];
   for (const [c, cfg] of Object.entries(ABAS_KM)) {
     const lp = resultado.unidades[c]?.linhasPlanilha;
     if (!lp) throw new Error(`O cálculo do KM não trouxe as linhas de ${c}. Atualize a página e exporte de novo.`);
     out[cfg.aba] = [...lp.rotas.map(cfg.linha), ...lp.ajustes.filter((a) => a.planejado).map((a) => ajustePlanejado(c, a))];
-    out.Consulta.push(
-      ...lp.abastecimentos.map((a) => ({ B: num(a.veiculo), D: a.placa, F: serialExcel(a.data), J: a.km, L: cfg.local, M: cfg.custo, O: a.motorista })),
-      ...lp.ajustes.filter((a) => a.realizado).map((a) => ({ D: AJUSTE, F: serialExcel(a.data), J: a.realizado, L: cfg.local, M: cfg.custo, O: AJUSTE })));
+    out.Consulta.push(...lp.abastecimentos.map((a) => linhaConsulta(a, cfg)));
+    // Veículo 272 (equipamentos): na listagem, mas com outro "Nome Local Custo" e sem motorista, para nenhuma soma pegar.
+    out.Consulta.push(...(lp.abastecimentosFora || []).map((a) => ({ ...linhaConsulta(a, cfg), M: `${cfg.custo} - FORA DO KM`, O: '' })));
+    ajustesReal.push(...lp.ajustes.filter((a) => a.realizado).map((a) => ({ D: AJUSTE, F: serialExcel(a.data), J: a.realizado, L: cfg.local, M: cfg.custo, O: AJUSTE })));
   }
-  out.Consulta.sort((a, b) => a.F - b.F);
+  // Como a listagem: por veículo e data. Os ajustes do Hub vão no fim.
+  const chaveVeiculo = (x) => (typeof x.B === 'number' ? x.B : Number.MAX_SAFE_INTEGER);
+  out.Consulta.sort((a, b) => chaveVeiculo(a) - chaveVeiculo(b) || String(a.B).localeCompare(String(b.B)) || a.F - b.F);
+  out.Consulta.push(...ajustesReal.sort((a, b) => a.F - b.F));
   return out;
 }
 

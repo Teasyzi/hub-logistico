@@ -189,7 +189,10 @@ function lerAbastecimentosCompleto(cabecalho, registros, onde) {
   const col = {
     placa: idx(/^placa$/), veiculo: idx(/^n veiculo$|^veiculo$/), data: idx(/^data abastec/), km: idx(/^km s percorridos$|^kms percorridos$|^km percorridos$/),
     local: idx(/^n local atual$|^local atual$/), custo: idx(/^nome local custo/), motorista: idx(/^nome motorista$|^motorista$/), volume: idx(/^volume$/),
+    tipo: idx(/^tipo$/), ano: idx(/^ano/), valor: idx(/^valor/), consumo: idx(/^consumo/), kmAnterior: idx(/^km do abast/),
   };
+  // Demais colunas da listagem, guardadas para a exportação repetir a linha inteira na aba Consulta da planilha.
+  const TEXTOS = ['tipo', 'ano', 'local', 'custo'], NUMEROS = ['volume', 'valor', 'consumo', 'kmAnterior'];
   if (col.data < 0 || col.km < 0 || col.local < 0) throw new Error(`Não reconheci as colunas Data Abastec, Km's Percorridos e N. local atual ${onde}.`);
   const linhas = [], ignoradas = [];
   let total = null;
@@ -215,10 +218,10 @@ function lerAbastecimentosCompleto(cabecalho, registros, onde) {
     const abastecimento = { unidade, data, km: km ?? 0 };
     // Nº do veículo: identifica o caminhão dos equipamentos (272), que fica fora do realizado.
     if (col.veiculo >= 0 && texto(a[col.veiculo])) abastecimento.veiculo = texto(a[col.veiculo]);
-    if (unidade === 'NORTE' || unidade === 'SUL') {
-      abastecimento.placa = placa.toUpperCase();
-      if (col.motorista >= 0 && texto(a[col.motorista])) abastecimento.motorista = texto(a[col.motorista]);
-    }
+    abastecimento.placa = placa.toUpperCase();
+    if ((unidade === 'NORTE' || unidade === 'SUL') && col.motorista >= 0 && texto(a[col.motorista])) abastecimento.motorista = texto(a[col.motorista]);
+    for (const k of TEXTOS) if (col[k] >= 0 && texto(a[col[k]]) != null) abastecimento[k] = texto(a[col[k]]);
+    for (const k of NUMEROS) { const v = col[k] >= 0 ? numBR(a[col[k]]) : NaN; if (Number.isFinite(v)) abastecimento[k] = v; }
     linhas.push(abastecimento);
   }
   return { linhas, ignoradas, total };
@@ -309,12 +312,24 @@ function lerResumoKM(wb, unidade) {
       if (texto(r[1]) && !/^(carga|total)/.test(normKM(r[1]))) ignoradas.push({ data, carga: texto(r[1]), motivo: 'sem km', km: 0 });
       continue;
     }
-    // Não guardar crachá/veículo para BA/JN. O nome fica restrito ao admin para lookup de ida e volta;
-    // ele não é usado para atribuir abastecimentos nem aparece no detalhe/público.
-    saida.push({ unidade, data, carga: texto(r[1]), area: texto(r[5]), motorista, categoria, km, idaVolta: null });
+    // O nome fica restrito ao admin para lookup de ida e volta; ele não é usado para atribuir abastecimentos nem
+    // aparece no detalhe/público. Veículo, crachá, entregas, volume e cubos (B:L do Resumo, igual às colunas C:L da aba
+    // Planejado Barreiras/Juazeiro) ficam só nos dados do admin, para a exportação repetir a linha na planilha.
+    const extra = {};
+    if (texto(r[2]) != null) extra.veiculo = texto(r[2]);
+    if (texto(r[3]) != null) extra.cracha = texto(r[3]);
+    [['entregas', 6], ['volume', 7], ['cubos', 8], ['capCubos', 9]].forEach(([k, i]) => { const v = num(r[i]); if (Number.isFinite(v) && r[i] !== '' && r[i] != null) extra[k] = v; });
+    saida.push({ unidade, data, carga: texto(r[1]), area: texto(r[5]), motorista, categoria, km, idaVolta: null, ...extra });
   }
   saida.ignoradas = ignoradas;
   return saida;
+}
+
+function extrasHistorico(r, iveic, extras) {
+  const o = {};
+  if (iveic >= 0 && texto(r[iveic]) != null) o.veiculo = texto(r[iveic]);
+  for (const [k, i, f] of extras) if (i >= 0 && r[i] != null && r[i] !== '') { const v = f(r[i]); if (v != null && !Number.isNaN(v)) o[k] = v; }
+  return o;
 }
 
 export function lerPlanejamentoHistoricoKM(wb) {
@@ -335,6 +350,10 @@ export function lerPlanejamentoHistoricoKM(wb) {
     // Rota = descrição da rota quando existir (Norte/Sul); a "área motorista" é a base do motorista, não a rota.
     const idesc = find(/^descricao da rota$/), iplaca = find(/^placa$/), imot = find(/motorista/), iarea = idesc >= 0 ? idesc : find(/area/), iveic = find(/veiculo/), icarga = find(/carga|rom/);
     if (idata < 0 || (ikm < 0 && iTotal < 0)) continue;
+    // Barreiras/Juazeiro: as colunas do Resumo (veículo, crachá, entregas, volume, cubos) até a coluna do km.
+    const antesKm = (i) => (i >= 0 && i < (ikm >= 0 ? ikm : iTotal) ? i : -1);
+    const extrasBA = [['cracha', antesKm(find(/^cracha$/)), texto], ['entregas', antesKm(find(/^entregas$/)), num], ['volume', antesKm(find(/^volume$/)), num],
+      ['cubos', antesKm(find(/^cubos$/)), num], ['capCubos', antesKm(find(/^cap cubos$/)), num]];
     // Vale a coluna de km mais à esquerda: à direita ficam as tabelas de referência (em Juazeiro há um "KM"
     // na col. V que não é da rota). Se for a "KM TOTAL", ela já inclui a ida e volta.
     const usaTotal = ikm < 0 || (iTotal >= 0 && iTotal < ikm), ikmUsado = usaTotal ? iTotal : ikm;
@@ -345,7 +364,7 @@ export function lerPlanejamentoHistoricoKM(wb) {
       const motorista = texto(imot >= 0 ? r[imot] : null);
       saida.push({ unidade, data, area: texto(iarea >= 0 ? r[iarea] : null), ...(unidade === 'NORTE' || unidade === 'SUL'
         ? { placa: texto(iplaca >= 0 ? r[iplaca] : null), motorista, veiculo: texto(iveic >= 0 ? r[iveic] : null), carga: texto(icarga >= 0 ? r[icarga] : null) }
-        : { carga: texto(icarga >= 0 ? r[icarga] : null), motorista, categoria: categoriaMotorista(motorista) }), km: kmRota, idaVolta: usaTotal ? 0 : iida >= 0 ? num(r[iida]) : null });
+        : { carga: texto(icarga >= 0 ? r[icarga] : null), motorista, categoria: categoriaMotorista(motorista), ...extrasHistorico(r, iveic, extrasBA) }), km: kmRota, idaVolta: usaTotal ? 0 : iida >= 0 ? num(r[iida]) : null });
     }
   }
   if (!saida.length) throw new Error('Não encontrei linhas de planejamento reconhecíveis na planilha histórica.');

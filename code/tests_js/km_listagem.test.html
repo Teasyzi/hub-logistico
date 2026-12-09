@@ -4,7 +4,7 @@
 <!-- Abrir servido por HTTP a partir da raiz do repo. Com ?real=/amostras/KMS.xls também lê o arquivo real (não versionado)
      e mostra só os totais (sem placas nem nomes). -->
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="../../docs/css/hub.css?v=20261209-2">
+<link rel="stylesheet" href="../../docs/css/hub.css?v=20261209-3">
 <ul id="r"></ul><p id="fim">rodando…</p><div id="quadro"></div>
 <script type="module">
 const $r = document.getElementById('r');
@@ -12,9 +12,9 @@ let ok_ = 0, falhas = 0;
 const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${!cond && extra ? ` <code>${String(extra).replace(/</g, '&lt;')}</code>` : ''}</li>`); };
 const J = JSON.stringify;
 try {
-  const I = await import('../../docs/js/importar.js?v=20261209-2');
-  const K = await import('../../docs/js/km.js?v=20261209-2');
-  const V = await import('../../docs/js/views.js?v=20261209-2');
+  const I = await import('../../docs/js/importar.js?v=20261209-3');
+  const K = await import('../../docs/js/km.js?v=20261209-3');
+  const V = await import('../../docs/js/views.js?v=20261209-3');
 
   // ---------------- numBR
   const casos = [['192,0', 192], ['1.295,0', 1295], ['368.170', 368170], ['7.654,0', 7654], ['87.052,260', 87052.26], ['R$591.813,01', 591813.01],
@@ -53,6 +53,23 @@ try {
   ok('rodapé: período 01/11 a 30/11/2026, C.C. 10, 7 abastecimentos, 7 veículos',
     J(L.rodape?.periodo) === J({ de: '2026-11-01', ate: '2026-11-30' }) && L.rodape.cc === '10' && L.rodape.abastecimentos === 7 && L.rodape.veiculos === 7, J(L.rodape));
   ok('lerKMsHTML continua devolvendo só a lista', Array.isArray(I.lerKMsHTML(html)) && I.lerKMsHTML(html).length === 5);
+  const sul = L.linhas.find((x) => x.unidade === 'SUL');
+  ok('guarda as demais colunas da listagem (tipo, ano, volume, valor R$, consumo, km anterior, local, custo)', sul.tipo === 'TRUCK' && sul.ano === '2026' && sul.volume === 45 && sul.valor === 302.4
+    && sul.consumo === 4.27 && sul.kmAnterior === 7654 && sul.local === 'FILIAL II' && sul.custo === 'CB SUL', J(sul));
+  ok('Barreiras e Juazeiro também guardam a placa', L.linhas.find((x) => x.unidade === 'CBAR')?.placa === 'AAA0A02' && L.linhas.find((x) => x.unidade === 'CCRT')?.placa === 'AAA0A06');
+  {
+    // Resumo Geral de Barreiras: B:L = Carga, Veiculo, Crachá, Nome Motorista, Área, Entregas, Volume, Cubos, Cap Cubos, Distância.
+    const rg = XLSX.utils.aoa_to_sheet([]);
+    XLSX.utils.sheet_add_aoa(rg, [['Unidade', 'CBAR'], [null, 46347]], { origin: 'B7' });
+    XLSX.utils.sheet_add_aoa(rg, [['Carga', 'Veiculo', 'Crachá', 'Nome Motorista', 'Área', 'Entregas', 'Volume', 'Cubos', 'Cap Cubos', 'Distancia Planejada']], { origin: 'B10' });
+    XLSX.utils.sheet_add_aoa(rg, [['AC0001', 'V0001', '1234', 'MOTORISTA C', 'AREA', 3, 120, 7.5, 12, 55]], { origin: 'B11' });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, rg, 'Resumo Geral');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Unidade', 'Carga', 'Sequência']]), 'Paradas');
+    const [r] = I.lerPlanejamentoKM(wb, '2026-11');
+    ok('Resumo de Barreiras guarda veículo, crachá, entregas, volume, cubos e cap cubos', r.unidade === 'CBAR' && r.km === 55 && r.veiculo === 'V0001' && r.cracha === '1234'
+      && r.entregas === 3 && r.volume === 120 && r.cubos === 7.5 && r.capCubos === 12, J(r));
+  }
 
   const C = K.conferirListagemKM(L);
   ok('conferência fecha: 1.821 lidos + 120 ignorados = 1.941 do arquivo', C.situacao === 'ok' && C.kmLido === 1821 && C.kmIgnorado === 120 && C.difKm === 0 && C.difQt === 0, J({ s: C.situacao, kmLido: C.kmLido, ign: C.kmIgnorado, difKm: C.difKm, difQt: C.difQt }));

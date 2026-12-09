@@ -1,6 +1,6 @@
 // Cálculo puro do acompanhamento KM planejado × realizado.
-import { diasDoMes } from './calc.js?v=20261209-2';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-2';
+import { diasDoMes } from './calc.js?v=20261209-3';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-3';
 
 export const UNIDADES_KM = {
   NORTE: { nome: 'CB Norte', local: 'MATRIZ', cor: 1 },
@@ -271,6 +271,10 @@ const localUnidade = (s) => ({ 'MATRIZ': 'NORTE', 'FILIAL II': 'SUL', 'FILIAL I'
 // O realizado do dia da extração da listagem de abastecimentos (e do dia de hoje) ainda está incompleto: o dia
 // aparece, mas fica fora do acumulado, como os dias depois do último abastecimento. extracao = {UNIDADE: 'AAAA-MM-DD'}.
 // vinculoTX (Norte/Sul): mesclas e exclusões feitas no Transportes 1x1 (rotas_ns.js), opcional.
+// Abastecimento como linha da listagem (as colunas que a importação guardou), para a exportação.
+const linhaListagem = (a) => ({ data: a.data, km: Number(a.km) || 0, placa: a.placa || '', veiculo: a.veiculo || '', motorista: a.motorista || '',
+  ...Object.fromEntries(['tipo', 'ano', 'volume', 'valor', 'consumo', 'kmAnterior', 'local', 'custo'].filter((k) => a[k] != null).map((k) => [k, a[k]])) });
+
 export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], parametros = {}, ajustes = {}, secoes = {}, lancamentos = {}, extracao = {}, hoje = hojeKM(), vinculoTX = null }) {
   const rotas = aplicarVinculoKM(aplicarAjustesKM(rotasBrutas, ajustes), vinculoTX);
   const { orfaos } = casarAjustesKM(rotas.map((r) => ({ unidade: r.unidade, chave: r.chave })), ajustes);
@@ -309,9 +313,14 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
     // Linhas que formam o planejado e o realizado de cada dia, para a exportação preencher as abas de dados da
     // planilha (Planejado …, Consulta) e as fórmulas dela darem os mesmos números do Hub. Só admin (não vai no publicado).
     const linhasPlanilha = {
+      // rotas: o que veio da montagem/Resumo (motoristaRelatorio = nome como no relatório; motorista = nome do cadastro).
       rotas: rs.filter((r) => porDia[r.data]).map((r) => ({ data: r.data, rota: r.area || r.carga || '', carga: r.carga || '', placa: r.placa || '', veiculo: r.veiculo || '',
-        motorista: nomeMotoristaKM(r, busca) || r.motorista || '', km: Number(r.km) || 0, ida: idaDe.get(r) || 0 })),
-      abastecimentos: as.filter((a) => porDia[a.data]).map((a) => ({ data: a.data, km: Number(a.km) || 0, placa: a.placa || '', veiculo: a.veiculo || '', motorista: a.motorista || '' })),
+        motorista: nomeMotoristaKM(r, busca) || r.motorista || '', motoristaRelatorio: r.motoristaOriginal ?? r.motorista ?? '', km: Number(r.km) || 0, ida: idaDe.get(r) || 0,
+        ...Object.fromEntries(['cracha', 'entregas', 'volume', 'cubos', 'capCubos'].filter((k) => r[k] != null).map((k) => [k, r[k]])) })),
+      // abastecimentos: a linha da listagem (as colunas que a importação guardou).
+      abastecimentos: as.filter((a) => porDia[a.data]).map(linhaListagem),
+      // Os do veículo 272: vão na listagem da planilha, marcados para a soma da Analise não pegar.
+      abastecimentosFora: foraReal.filter((a) => porDia[a.data]).map(linhaListagem),
       ajustes: dias.map((d) => ({ data: d, planejado: porDia[d].ajustePlanejado, realizado: porDia[d].ajusteRealizado })).filter((x) => x.planejado || x.realizado),
     };
     revisao.duplicadas = dups.size;

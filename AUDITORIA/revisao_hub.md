@@ -145,3 +145,20 @@ Num computador com Python e com o `hub.ini` configurado:
   - Conferido no Excel com o modelo oficial de outubro e dados de teste: os 24 valores diários e os totais das 4 unidades bateram, sem célula com erro.
   - Teste: `code/tests_js/km_export.test.html` (13 puros; com `?modelo=/amostras/<modelo>.xlsm`, gera o arquivo e grava em `/amostras/saida/` para abrir no Excel).
   - Os demais acompanhamentos já exportavam no modelo oficial com estilos e fórmulas (memória "exportação igual à planilha") e não mudaram.
+- **2026-12-09 · Exportação do KM com todas as colunas da planilha (pilar 4, complemento).**
+  - O usuário viu que faltava muita coisa. Comparei com a planilha de outubro preenchida à mão:
+    - a Consulta tinha só veículo, placa, data e km;
+    - o Planejado de Barreiras e Juazeiro não tinha veículo, crachá, entregas, volume, cubos e cap cubos;
+    - o 272 sumia da listagem.
+  - **A causa estava na importação:** ela lia essas colunas e descartava.
+  - **O que a importação passa a guardar**, só nos dados do admin (`km_dados`):
+    - da listagem: tipo, ano, volume, valor, consumo, km anterior, N. local atual, Nome Local Custo, e a placa de todas as unidades;
+    - do Resumo Geral (e das abas Planejado da planilha antiga): veículo, crachá, entregas, volume, cubos e cap cubos.
+  - **O que a exportação passa a escrever:**
+    - na Consulta, a linha inteira da listagem (B:M), na ordem veículo e data;
+    - em Barreiras e Juazeiro, as colunas C:K do Resumo;
+    - em Norte e Sul, F = o motorista como veio na montagem e Q = o nome do cadastro.
+  - **O 272** entra na Consulta com "Nome Local Custo" = "CB NORTE - FORA DO KM" e sem motorista: aparece na listagem, mas nenhuma soma pega.
+  - **Dados importados antes desta versão:** essas colunas ficam em branco até reimportar a listagem e os Resumos do mês.
+  - Conferido no Excel com a planilha de outubro como modelo: os valores diários batem, inclusive com um abastecimento do 272 de 999 km fora da soma.
+  - Testes: `km_export.test.html` (22), `km_listagem.test.html` (34).

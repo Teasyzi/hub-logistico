@@ -1,12 +1,12 @@
 // Central de Importação (só admin). Solta-se todos os arquivos do dia; o Hub diz o que é cada um e para quais
 // acompanhamentos vai (análise, nada gravado). Depois o admin confere, desmarca o que não quer e clica em
 // "Gravar marcados": cada destino é gravado como na aba Importar dele (central_gravar.js), com um lote no log.
-import { E, fi, nomeMes, quadroListagemKM } from './views.js?v=20261209-2';
-import { analisarLote, ACOMPANHAMENTOS, UNIDADES } from './central.js?v=20261209-2';
-import { gravarLote } from './central_gravar.js?v=20261209-2';
-import { importacoesRecentes } from './dados.js?v=20261209-2';
-import { lerAgenda } from './dados_agenda.js?v=20261209-2';
-import { seloAgenda } from './agenda_telas.js?v=20261209-2';
+import { E, fi, nomeMes, quadroListagemKM } from './views.js?v=20261209-3';
+import { analisarLote, ACOMPANHAMENTOS, UNIDADES } from './central.js?v=20261209-3';
+import { gravarLote } from './central_gravar.js?v=20261209-3';
+import { importacoesRecentes } from './dados.js?v=20261209-3';
+import { lerAgenda } from './dados_agenda.js?v=20261209-3';
+import { seloAgenda } from './agenda_telas.js?v=20261209-3';
 
 const fdBR = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 function periodo(d) {

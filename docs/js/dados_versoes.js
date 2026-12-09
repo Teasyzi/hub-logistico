@@ -3,7 +3,7 @@
 // ouvirVersoes(cb): um onSnapshot só; chama cb(mudancas) quando outra aba/computador grava (as desta aba são ignoradas).
 import { db } from './firebase.js';
 import { doc, getDoc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { chavesDe, mudancasEntre } from './versoes.js?v=20261209-2';
+import { chavesDe, mudancasEntre } from './versoes.js?v=20261209-3';
 
 const ref = () => doc(db, 'estado', 'versoes');
 const proprias = new Map();   // 'id|mes' → em (gravadas por esta aba)
