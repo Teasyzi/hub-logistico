@@ -12,7 +12,7 @@ const $r = document.getElementById('r');
 let ok_ = 0, falhas = 0;
 const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <code>${extra}</code>`}</li>`); };
 try {
-  const V = await import('../../docs/js/views.js?v=20261209-1');
+  const V = await import('../../docs/js/views.js?v=20261209-2');
   const linhas = (n, cols = 6) => Array.from({ length: n }, (_, i) => `<tr><td>${String(i + 1).padStart(2, '0')}/11</td>${Array.from({ length: cols }, (_, j) => `<td><input class="mot" value="${i * j}"></td>`).join('')}</tr>`).join('');
   const tabela = (n, cols, extra = '') => `<div class="tw ${extra}"><table><thead><tr><th class="t">Dia</th>${Array.from({ length: cols }, (_, j) => `<th>Coluna ${j + 1}</th>`).join('')}</tr></thead><tbody>${linhas(n, cols)}</tbody><tfoot><tr><td>Total</td>${Array.from({ length: cols }, () => '<td>0</td>').join('')}</tr></tfoot></table></div>`;
   const tela = document.getElementById('tela');

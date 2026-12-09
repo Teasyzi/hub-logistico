@@ -12,14 +12,14 @@ import { db, auth } from './firebase.js';
 import {
   collection, doc, getDoc, getDocs, query, where, writeBatch, setDoc, addDoc, serverTimestamp, orderBy, limit,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { calcular, motivos } from './calc.js?v=20261209-1';
-import { placarPES } from './pes.js?v=20261209-1';
-import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261209-1';
-import { lerVinculoTX } from './dados_rotas_ns.js?v=20261209-1';
-import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
-import { registrarMudanca } from './dados_versoes.js?v=20261209-1';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-1';
-import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261209-1';
+import { calcular, motivos } from './calc.js?v=20261209-2';
+import { placarPES } from './pes.js?v=20261209-2';
+import { calcularKM, agregadoPublicado, aplicarAjustesKM, casarAjustesKM, UNIDADES_KM, CPK_NOV_2026_KM } from './km.js?v=20261209-2';
+import { lerVinculoTX } from './dados_rotas_ns.js?v=20261209-2';
+import { garantirAberto } from './dados_fechamento.js?v=20261209-2';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-2';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-2';
+import { calcularCargas, agregadoPublicadoCargas } from './cargas.js?v=20261209-2';
 
 export const UNIDADES = {
   CBAR: { nome: 'DL Barreiras', cor: 1 },

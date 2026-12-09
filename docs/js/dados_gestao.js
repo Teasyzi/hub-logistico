@@ -8,15 +8,15 @@
 // O que vale em cada célula: digitado à mão > automático do Hub > importado (efetivoGV em gestao.js).
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
-import { UNIDADES_GV, aplicarGV, editarGV, porAnoGV, autoDoMesGV, efetivoGV, KPI_CELULAS_GV, FONTES_AUTO_GV } from './gestao.js?v=20261209-1';
-import { lerEfetivoKPI } from './dados_kpi.js?v=20261209-1';
-import { calcularAoVivo } from './dados.js?v=20261209-1';
-import { calcularKMAoVivo } from './dados.js?v=20261209-1';
-import { calcularPerdasAoVivo } from './dados_perdas.js?v=20261209-1';
-import { calcularTXAoVivo } from './dados_transportes.js?v=20261209-1';
-import { lerVersoes } from './dados_versoes.js?v=20261209-1';
-import { fontesDe, mesesDesatualizados } from './versoes.js?v=20261209-1';
+import { garantirAberto } from './dados_fechamento.js?v=20261209-2';
+import { UNIDADES_GV, aplicarGV, editarGV, porAnoGV, autoDoMesGV, efetivoGV, KPI_CELULAS_GV, FONTES_AUTO_GV } from './gestao.js?v=20261209-2';
+import { lerEfetivoKPI } from './dados_kpi.js?v=20261209-2';
+import { calcularAoVivo } from './dados.js?v=20261209-2';
+import { calcularKMAoVivo } from './dados.js?v=20261209-2';
+import { calcularPerdasAoVivo } from './dados_perdas.js?v=20261209-2';
+import { calcularTXAoVivo } from './dados_transportes.js?v=20261209-2';
+import { lerVersoes } from './dados_versoes.js?v=20261209-2';
+import { fontesDe, mesesDesatualizados } from './versoes.js?v=20261209-2';
 
 const refDados = (u, ano) => doc(db, 'gav_dados', `${u}_${ano}`);
 const refPub = (u, ano) => doc(db, 'gav_publicado', `${u}_${ano}`);

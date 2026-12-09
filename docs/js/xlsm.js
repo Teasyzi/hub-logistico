@@ -150,7 +150,8 @@ export function definirTextoSeExistirXlsm(ws, ref, valor) {
   return true;
 }
 
-export async function baixarModeloXlsm(modelo, planilhas, nomeArquivo) {
+// baixar = false: só devolve o arquivo (Blob), sem baixar (testes).
+export async function baixarModeloXlsm(modelo, planilhas, nomeArquivo, { baixar = true } = {}) {
   for (const { path, xml } of planilhas) { atualizarDimensao(xml); modelo.zip.file(path, new XMLSerializer().serializeToString(xml)); }
   // A cadeia de cálculo antiga aponta para células que deixaram de ter fórmula, e o Excel acusa arquivo corrompido.
   // Sem ela, o Excel monta outra ao abrir.
@@ -165,9 +166,11 @@ export async function baixarModeloXlsm(modelo, planilhas, nomeArquivo) {
   modelo.zip.file('xl/workbook.xml', new XMLSerializer().serializeToString(modelo.workbook));
   const xlsx = nomeArquivo.toLowerCase().endsWith('.xlsx');
   const blob = await modelo.zip.generateAsync({ type: 'blob', mimeType: xlsx ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/vnd.ms-excel.sheet.macroEnabled.12', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+  if (!baixar) return blob;
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = nomeArquivo; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return blob;
 }
 
 // Grava uma fórmula com o resultado em cache como texto (o Excel recalcula ao abrir). Cria a célula se faltar.
@@ -177,4 +180,104 @@ export function definirFormulaCriandoXlsm(ws, ref, formula, valor = '') {
   limparConteudo(c); c.setAttribute('t', 'str');
   const f = doc.createElementNS(MAIN, 'f'); f.textContent = formula; c.appendChild(f);
   const v = doc.createElementNS(MAIN, 'v'); v.textContent = String(valor); c.appendChild(v);
+}
+// ---------------------------------------------------------------- abas de dados (preencher linhas mantendo as fórmulas)
+// Desloca as referências relativas de uma fórmula (A1, $A1, A$1…) em dLinha linhas e dColuna colunas. Texto entre
+// aspas e nomes de aba entre apóstrofos ficam como estão; colunas inteiras (B:B) não têm linha e não mudam.
+export function deslocarFormulaXlsm(f, dLinha, dColuna = 0) {
+  return String(f).split(/("(?:[^"]|"")*"|'(?:[^']|'')*')/).map((p, i) => (i % 2 ? p : p.replace(/(?<![A-Za-z_\d.$])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(A-Za-z_])/g,
+    (m, cAbs, col, rAbs, row) => `${cAbs}${cAbs ? col : nomeColuna(indiceColuna(col) + dColuna)}${rAbs}${rAbs ? row : Number(row) + dLinha}`))).join('');
+}
+
+const colunaDe = (c) => c.getAttribute('r').match(/^[A-Z]+/)[0];
+const linhaDe = (el) => Number((el.getAttribute('r') || '').match(/\d+$/)?.[0]);
+
+// Fórmula da célula, com a compartilhada (t="shared" sem texto) montada a partir da principal do mesmo grupo.
+function formulaDaCelula(ws, c) {
+  const f = c.getElementsByTagNameNS(MAIN, 'f')[0];
+  if (!f) return null;
+  if (f.textContent) return f.textContent;
+  if (f.getAttribute('t') !== 'shared') return null;
+  const si = f.getAttribute('si');
+  const m = [...ws.getElementsByTagNameNS(MAIN, 'f')].find((x) => x.getAttribute('t') === 'shared' && x.getAttribute('si') === si && x.textContent);
+  if (!m) return null;
+  const mc = m.parentNode;
+  return deslocarFormulaXlsm(m.textContent, linhaDe(c) - linhaDe(mc), indiceColuna(c.getAttribute('r')) - indiceColuna(mc.getAttribute('r')));
+}
+
+// Troca as linhas de uma tabela de dados (só nas colunas dela: as tabelas de apoio ao lado, nas mesmas linhas, ficam).
+// linhas: [{B: número | texto, …}]. Coluna sem valor e com fórmula na linha modelo recebe a fórmula da linha modelo
+// deslocada para a linha nova; semFormula = colunas cuja fórmula do modelo não deve ser repetida. Devolve a última linha.
+export function preencherTabelaXlsm(ws, { colunas, linhaInicio, linhaModelo = linhaInicio, linhas, semFormula = [] }) {
+  const doc = documentoDe(ws), data = ws.getElementsByTagNameNS(MAIN, 'sheetData')[0];
+  if (!data) throw new Error('A folha do modelo não possui sheetData.');
+  const cols = new Set(colunas), ordem = (col) => indiceColuna(`${col}1`);
+  const modeloRow = [...data.getElementsByTagNameNS(MAIN, 'row')].find((r) => linhaDe(r) === linhaModelo);
+  const modelo = {};
+  for (const c of modeloRow ? [...modeloRow.getElementsByTagNameNS(MAIN, 'c')] : []) {
+    const col = colunaDe(c);
+    if (cols.has(col)) modelo[col] = { s: c.getAttribute('s'), f: semFormula.includes(col) ? null : formulaDaCelula(ws, c) };
+  }
+  const atributos = modeloRow ? [...modeloRow.attributes].filter((a) => !['r', 'spans'].includes(a.name)).map((a) => [a.name, a.value]) : [];
+  // Limpa as colunas da tabela daqui para baixo (fórmulas compartilhadas de outras colunas não são tocadas).
+  for (const r of [...data.getElementsByTagNameNS(MAIN, 'row')]) {
+    if (linhaDe(r) < linhaInicio) continue;
+    for (const c of [...r.getElementsByTagNameNS(MAIN, 'c')]) if (cols.has(colunaDe(c))) r.removeChild(c);
+    if (!r.getElementsByTagNameNS(MAIN, 'c').length) data.removeChild(r); else r.removeAttribute('spans');
+  }
+  const existentes = new Map([...data.getElementsByTagNameNS(MAIN, 'row')].map((r) => [linhaDe(r), r]));
+  const depois = (n) => [...existentes.keys()].filter((k) => k > n).sort((a, b) => a - b)[0];
+  linhas.forEach((lin, i) => {
+    const n = linhaInicio + i;
+    let row = existentes.get(n);
+    if (!row) {
+      row = doc.createElementNS(MAIN, 'row'); row.setAttribute('r', String(n));
+      for (const [k, v] of atributos) row.setAttribute(k, v);
+      const prox = depois(n);
+      if (prox != null) data.insertBefore(row, existentes.get(prox)); else data.appendChild(row);
+      existentes.set(n, row);
+    }
+    const outras = [...row.getElementsByTagNameNS(MAIN, 'c')];
+    for (const col of colunas) {
+      const v = lin[col], m = modelo[col] || {};
+      const temValor = v != null && v !== '';
+      if (!temValor && !m.f) continue;
+      const c = doc.createElementNS(MAIN, 'c'); c.setAttribute('r', `${col}${n}`);
+      if (m.s) c.setAttribute('s', m.s);
+      if (temValor && typeof v === 'number') {
+        if (!Number.isFinite(v)) continue;
+        c.setAttribute('t', 'n'); const x = doc.createElementNS(MAIN, 'v'); x.textContent = String(v); c.appendChild(x);
+      } else if (temValor) {
+        c.setAttribute('t', 'inlineStr');
+        const is = doc.createElementNS(MAIN, 'is'), t = doc.createElementNS(MAIN, 't');
+        t.textContent = String(v); t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve'); is.appendChild(t); c.appendChild(is);
+      } else {
+        const f = doc.createElementNS(MAIN, 'f'); f.textContent = deslocarFormulaXlsm(m.f, n - linhaModelo); c.appendChild(f);
+      }
+      const prox = outras.find((x) => ordem(colunaDe(x)) > ordem(col));
+      if (prox) row.insertBefore(c, prox); else row.appendChild(c);
+    }
+  });
+  return linhaInicio + linhas.length - 1;
+}
+
+// Repõe a fórmula nas células de uma linha (deCol..ateCol, números de coluna) que ficaram sem ela (alguém digitou um
+// número por cima no modelo). A fórmula vem da primeira célula da faixa que tem fórmula, deslocada para a coluna.
+// Devolve as células repostas.
+export function restaurarFormulasLinhaXlsm(ws, linha, deCol, ateCol) {
+  const row = [...ws.getElementsByTagNameNS(MAIN, 'row')].find((r) => linhaDe(r) === linha);
+  if (!row) return [];
+  const cel = (n) => [...row.getElementsByTagNameNS(MAIN, 'c')].find((c) => indiceColuna(c.getAttribute('r')) === n);
+  let fonte = null;
+  for (let n = deCol; n <= ateCol && !fonte; n++) { const c = cel(n), f = c && formulaDaCelula(ws, c); if (f) fonte = { n, f }; }
+  if (!fonte) return [];
+  const repostas = [];
+  for (let n = deCol; n <= ateCol; n++) {
+    const ref = `${nomeColuna(n)}${linha}`, c = cel(n) || criarCelulaXlsm(ws, ref);
+    if (c.getElementsByTagNameNS(MAIN, 'f').length) continue;
+    limparConteudo(c); c.removeAttribute('t');
+    const f = documentoDe(ws).createElementNS(MAIN, 'f'); f.textContent = deslocarFormulaXlsm(fonte.f, 0, n - fonte.n); c.appendChild(f);
+    repostas.push(ref);
+  }
+  return repostas;
 }

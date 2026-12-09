@@ -134,3 +134,14 @@ Num computador com Python e com o `hub.ini` configurado:
   - Redesenhar a mesma tela depois de salvar volta ao mesmo ponto da rolagem, em vez de voltar ao topo.
   - Na impressão, as tabelas voltam ao tamanho inteiro.
   - Teste: `code/tests_js/layout.test.html` (10; `?ver=1` mostra a tela de exemplo).
+- **2026-12-09 · Exportação do KM igual à planilha oficial (pilar 4).**
+  - Antes, a exportação escrevia números por cima das fórmulas da "Analise por dia". Agora ela faz o que se fazia à mão: preenche as abas de dados (ocultas) e deixa as fórmulas da planilha calcularem.
+    - **Consulta:** uma linha por abastecimento que entra no realizado (o 272 fica fora) e uma linha "AJUSTE DO HUB" por ajuste de realizado. A Analise soma pela coluna M (CB NORTE / CB SUL / CB BAHIA / CB JUAZEIRO) e pela data.
+    - **Planejado Norte / Sul / Barreiras / Juazeiro:** uma linha por rota, com o km da rota e a ida e volta do Hub (uma por motorista e dia), mais uma linha por ajuste de planejado. As fórmulas da tabela (KM TOTAL etc.) são repetidas em cada linha nova. As tabelas de apoio, ao lado, ficam como estão.
+    - **Analise por dia:** só as datas, os dias da semana e o CPK de cada unidade (AZ3:AZ6). Quando o modelo tinha um número digitado por cima da fórmula (no de outubro, N5), a fórmula é reposta e a tela avisa.
+  - As abas continuam ocultas, e o Excel recalcula ao abrir.
+  - `km.js` passou a entregar, só para o admin (fora do publicado), as linhas que formam o planejado e o realizado de cada dia (`linhasPlanilha`).
+  - `xlsm.js` ganhou `preencherTabelaXlsm`, `deslocarFormulaXlsm` e `restaurarFormulasLinhaXlsm`.
+  - Conferido no Excel com o modelo oficial de outubro e dados de teste: os 24 valores diários e os totais das 4 unidades bateram, sem célula com erro.
+  - Teste: `code/tests_js/km_export.test.html` (13 puros; com `?modelo=/amostras/<modelo>.xlsm`, gera o arquivo e grava em `/amostras/saida/` para abrir no Excel).
+  - Os demais acompanhamentos já exportavam no modelo oficial com estilos e fórmulas (memória "exportação igual à planilha") e não mudaram.

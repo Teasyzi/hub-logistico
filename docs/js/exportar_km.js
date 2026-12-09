@@ -1,62 +1,96 @@
-// Mapeamento do resumo oficial KM para a folha Analise por dia.
+// Exportação do KM para o modelo oficial "KM Planejado x Realizado - <Mês>.xlsm" (enviado pelo admin e guardado no
+// navegador; não fica no repositório porque as abas de apoio têm nomes de pessoas).
+// Igual à planilha: o Hub preenche as ABAS DE DADOS, onde antes se colava, e mantém todas as fórmulas:
+//   · Consulta (oculta): uma linha por abastecimento que conta no realizado (o veículo 272 fica fora) + ajustes do Hub.
+//     A "Analise por dia" soma Consulta!J por Consulta!M (CB NORTE…) e Consulta!F (data).
+//   · Planejado Norte / Sul / Barreiras / Juazeiro (ocultas): uma linha por rota que conta no planejado, com o km e a
+//     ida e volta do Hub (uma por motorista e dia) + ajustes. A "Analise por dia" soma o KM TOTAL pela data.
+//   · Analise por dia: só as datas (linha 3), os dias da semana (linha 2) e o CPK de cada unidade (AZ3:AZ6).
+// As abas continuam ocultas como no modelo, e o Excel recalcula tudo ao abrir.
 import {
   abrirModeloXlsm, lerAbaXlsm, definirNumeroSeExistirXlsm, definirNumeroCriandoXlsm, definirTextoSeExistirXlsm, baixarModeloXlsm,
-} from './xlsm.js?v=20261209-1';
+  preencherTabelaXlsm, restaurarFormulasLinhaXlsm,
+} from './xlsm.js?v=20261209-2';
 
-const serialExcel = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86400000);
+export const serialExcel = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86400000);
 const colunaDia = (dia) => {
   let n = dia + 1, s = '';
   while (n) { const x = (n - 1) % 26; s = String.fromCharCode(65 + x) + s; n = Math.floor((n - 1) / 26); }
   return s;
 };
-const linhas = { NORTE: [3, 4, 5, 6, 7, 8], SUL: [10, 11, 12, 13, 14, 15], CBAR: [17, 18, 19, 20, 21, 22], CCRT: [24, 25, 26, 27, 28, 29] };
-const sem = ['DOM','SEG','TER','QUA','QUI','SEX','SÁB'];
+const SEM = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const diasNoMes = (mes) => new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0)).getUTCDate();
+const num = (v) => (/^\d+$/.test(String(v ?? '').trim()) ? Number(v) : (v || ''));
+const AJUSTE = 'AJUSTE DO HUB';
 
-function gravarDia(ws, row, col, valor) {
-  definirNumeroCriandoXlsm(ws, `${col}${row}`, valor);
-}
+// Unidade do Hub → aba de planejado, "Nome Local Custo" (Consulta!M), local e célula do CPK na Analise por dia.
+// colunas = colunas da tabela de dados (as de apoio, mais à direita, ficam); semFormula = fórmulas do modelo que não
+// valem para as linhas novas (na de Juazeiro, M/N/O da linha 2 apontam para a linha 25).
+export const ABAS_KM = {
+  NORTE: { aba: 'Planejado Norte', custo: 'CB NORTE', local: 'MATRIZ', cpk: 'AZ3', colunas: 'A B C D E F G H I J K L M N O P Q R',
+    linha: (r) => ({ B: serialExcel(r.data), C: r.rota, D: r.placa, E: num(r.veiculo), F: r.motorista, G: r.km, I: r.ida, Q: r.motorista }) },
+  SUL: { aba: 'Planejado Sul', custo: 'CB SUL', local: 'FILIAL II', cpk: 'AZ4', colunas: 'A B C D E F G H I J K L M N O P Q R',
+    linha: (r) => ({ B: serialExcel(r.data), C: r.rota, D: r.placa, E: num(r.veiculo), F: r.motorista, G: r.km, I: r.ida, Q: r.motorista }) },
+  CBAR: { aba: 'Planejado Barreiras', custo: 'CB BAHIA', local: 'FILIAL I', cpk: 'AZ5', colunas: 'A B C D E F G H I J K L M N O P Q R S T U',
+    linha: (r) => ({ B: serialExcel(r.data), C: r.carga, D: r.veiculo || r.placa, F: r.motorista, G: r.rota, L: r.km, O: r.ida }) },
+  CCRT: { aba: 'Planejado Juazeiro', custo: 'CB JUAZEIRO', local: 'FILIAL III', cpk: 'AZ6', colunas: 'A B C D E F G H I J K L M N O P Q', semFormula: ['M', 'N', 'O'],
+    linha: (r) => ({ B: serialExcel(r.data), C: r.carga, D: r.veiculo || r.placa, F: r.motorista, G: r.rota, L: r.km + r.ida }) },
+};
+const ajustePlanejado = (c, a) => ABAS_KM[c].linha({ data: a.data, rota: AJUSTE, carga: AJUSTE, placa: '', veiculo: '', motorista: AJUSTE, km: a.planejado, ida: 0 });
 
-function preencherUnidade(ws, codigo, unidade, mes) {
-  const [linhaData, planejadoRow, realizadoRow, diferencaRow, dispersaoRow, custoRow] = linhas[codigo];
-  const diasMes = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0)).getUTCDate();
-  for (let dia = 1; dia <= 31; dia++) {
-    const col = colunaDia(dia);
-    const data = dia <= diasMes ? `${mes}-${String(dia).padStart(2, '0')}` : null;
-    definirTextoSeExistirXlsm(ws, `${col}2`, data ? sem[new Date(`${data}T12:00:00Z`).getUTCDay()] : '');
-    definirNumeroSeExistirXlsm(ws, `${col}${linhaData}`, data ? serialExcel(data) : null);
-    const d = data ? unidade.dias.find((x) => x.data === data) : null;
-    gravarDia(ws, planejadoRow, col, d?.planejado ?? null);
-    gravarDia(ws, realizadoRow, col, d?.realizado ?? null);
-    gravarDia(ws, diferencaRow, col, d?.diferenca ?? null);
-    gravarDia(ws, dispersaoRow, col, d?.dispersao ?? null);
-    gravarDia(ws, custoRow, col, d && unidade.totais.cpk != null ? d.diferenca * unidade.totais.cpk : null);
+// Linhas das abas de dados (puro, para testar): {Consulta: [...], 'Planejado Norte': [...], …}.
+export function linhasAbasKM(resultado) {
+  const out = { Consulta: [] };
+  for (const [c, cfg] of Object.entries(ABAS_KM)) {
+    const lp = resultado.unidades[c]?.linhasPlanilha;
+    if (!lp) throw new Error(`O cálculo do KM não trouxe as linhas de ${c}. Atualize a página e exporte de novo.`);
+    out[cfg.aba] = [...lp.rotas.map(cfg.linha), ...lp.ajustes.filter((a) => a.planejado).map((a) => ajustePlanejado(c, a))];
+    out.Consulta.push(
+      ...lp.abastecimentos.map((a) => ({ B: num(a.veiculo), D: a.placa, F: serialExcel(a.data), J: a.km, L: cfg.local, M: cfg.custo, O: a.motorista })),
+      ...lp.ajustes.filter((a) => a.realizado).map((a) => ({ D: AJUSTE, F: serialExcel(a.data), J: a.realizado, L: cfg.local, M: cfg.custo, O: AJUSTE })));
   }
+  out.Consulta.sort((a, b) => a.F - b.F);
+  return out;
 }
 
-function preencherTotalGeral(ws, resultado, mes) {
-  const diasMes = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0)).getUTCDate();
+// Linhas da "Analise por dia" que são fórmula do dia 1 ao 31 (B..AF): dias da semana e datas das unidades 2–4,
+// planejado, realizado, diferença e % de cada unidade e do total. No modelo (a planilha de um mês já usado) alguém pode
+// ter digitado um número por cima; a fórmula volta, para a planilha dar o número do Hub.
+export const LINHAS_FORMULA_ANALISE = [4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33];
+
+// Datas, dias da semana e CPK na "Analise por dia" (o resto dela são fórmulas e fica como está). Devolve as células
+// em que a fórmula foi reposta.
+function preencherAnalise(ws, mes, resultado) {
+  const n = diasNoMes(mes);
   for (let dia = 1; dia <= 31; dia++) {
-    const col = colunaDia(dia), data = dia <= diasMes ? `${mes}-${String(dia).padStart(2, '0')}` : null;
-    const us = Object.values(resultado.unidades);
-    const ds = data ? us.map((u) => u.dias.find((x) => x.data === data)) : [];
-    const soma = (k) => ds.some(Boolean) ? ds.reduce((n, d) => n + (Number(d?.[k]) || 0), 0) : null;
-    gravarDia(ws, 30, col, soma('planejado'));
-    gravarDia(ws, 31, col, soma('realizado'));
-    gravarDia(ws, 32, col, soma('diferenca'));
-    const p = soma('planejado'), r = soma('realizado');
-    gravarDia(ws, 33, col, p ? r / p - 1 : null);
+    const col = colunaDia(dia), data = dia <= n ? `${mes}-${String(dia).padStart(2, '0')}` : null;
+    definirTextoSeExistirXlsm(ws, `${col}2`, data ? SEM[new Date(`${data}T12:00:00Z`).getUTCDay()] : '');
+    definirNumeroSeExistirXlsm(ws, `${col}3`, data ? serialExcel(data) : null);
   }
+  for (const [c, cfg] of Object.entries(ABAS_KM)) {
+    const cpk = resultado.unidades[c]?.totais?.cpk;
+    if (cpk != null) definirNumeroCriandoXlsm(ws, cfg.cpk, cpk);
+  }
+  return LINHAS_FORMULA_ANALISE.flatMap((l) => restaurarFormulasLinhaXlsm(ws, l, 2, 32));
 }
 
-export async function exportarKM(arquivoModelo, mes, resultado) {
+// baixar = false devolve {blob, repostas} sem baixar (teste). Com baixar, devolve as células repostas (para avisar).
+export async function exportarKM(arquivoModelo, mes, resultado, { baixar = true } = {}) {
   const modelo = await abrirModeloXlsm(arquivoModelo);
-  const folha = await lerAbaXlsm(modelo, 'Analise por dia');
-  for (const codigo of Object.keys(linhas)) {
-    const unidade = resultado.unidades[codigo];
-    if (!unidade?.dias) throw new Error(`O resultado de KM não contém ${codigo}.`);
-    preencherUnidade(folha.xml, codigo, unidade, mes);
+  const linhas = linhasAbasKM(resultado);
+  const analise = await lerAbaXlsm(modelo, 'Analise por dia');
+  const folhas = [analise];
+  const repostas = preencherAnalise(analise.xml, mes, resultado);
+  const consulta = await lerAbaXlsm(modelo, 'Consulta');
+  preencherTabelaXlsm(consulta.xml, { colunas: 'B C D E F G H I J K L M N O'.split(' '), linhaInicio: 4, linhas: linhas.Consulta });
+  definirNumeroSeExistirXlsm(consulta.xml, 'B2', serialExcel(`${mes}-01`));
+  folhas.push(consulta);
+  for (const cfg of Object.values(ABAS_KM)) {
+    const f = await lerAbaXlsm(modelo, cfg.aba);
+    preencherTabelaXlsm(f.xml, { colunas: cfg.colunas.split(' '), linhaInicio: 2, linhas: linhas[cfg.aba], semFormula: cfg.semFormula || [] });
+    folhas.push(f);
   }
-  preencherTotalGeral(folha.xml, resultado, mes);
-  const meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-  await baixarModeloXlsm(modelo, [folha], `KM Planejado x Realizado - ${meses[+mes.slice(5, 7) - 1]}.xlsm`);
+  const blob = await baixarModeloXlsm(modelo, folhas, `KM Planejado x Realizado - ${MESES[+mes.slice(5, 7) - 1]}.xlsm`, { baixar });
+  return baixar ? { repostas } : { blob, repostas };
 }

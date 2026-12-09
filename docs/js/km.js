@@ -1,6 +1,6 @@
 // Cálculo puro do acompanhamento KM planejado × realizado.
-import { diasDoMes } from './calc.js?v=20261209-1';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-1';
+import { diasDoMes } from './calc.js?v=20261209-2';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-2';
 
 export const UNIDADES_KM = {
   NORTE: { nome: 'CB Norte', local: 'MATRIZ', cor: 1 },
@@ -297,7 +297,8 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
       porDia[r.data].rotas++;
     }
     // Ida e volta é uma vez por motorista/caminhão no dia, nunca uma vez por rota.
-    for (const { r, valor } of idaPorDia(rs, busca)) if (porDia[r.data]) { porDia[r.data].planejado += valor; porDia[r.data].idaVolta += valor; }
+    const idas = idaPorDia(rs, busca), idaDe = new Map(idas.map(({ r, valor }) => [r, valor]));
+    for (const { r, valor } of idas) if (porDia[r.data]) { porDia[r.data].planejado += valor; porDia[r.data].idaVolta += valor; }
     const foraReal = asMes.filter(abastecimentoForaKM), as = asMes.filter((a) => !abastecimentoForaKM(a));
     for (const a of as) {
       if (!porDia[a.data]) continue;
@@ -305,6 +306,14 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
       porDia[a.data].abastecimentos++;
     }
     aplicarLancamentosKM(porDia, lancamentos[c]);
+    // Linhas que formam o planejado e o realizado de cada dia, para a exportação preencher as abas de dados da
+    // planilha (Planejado …, Consulta) e as fórmulas dela darem os mesmos números do Hub. Só admin (não vai no publicado).
+    const linhasPlanilha = {
+      rotas: rs.filter((r) => porDia[r.data]).map((r) => ({ data: r.data, rota: r.area || r.carga || '', carga: r.carga || '', placa: r.placa || '', veiculo: r.veiculo || '',
+        motorista: nomeMotoristaKM(r, busca) || r.motorista || '', km: Number(r.km) || 0, ida: idaDe.get(r) || 0 })),
+      abastecimentos: as.filter((a) => porDia[a.data]).map((a) => ({ data: a.data, km: Number(a.km) || 0, placa: a.placa || '', veiculo: a.veiculo || '', motorista: a.motorista || '' })),
+      ajustes: dias.map((d) => ({ data: d, planejado: porDia[d].ajustePlanejado, realizado: porDia[d].ajusteRealizado })).filter((x) => x.planejado || x.realizado),
+    };
     revisao.duplicadas = dups.size;
     revisao.espelhos = espelhos.size;
     revisao.equipamentos = Object.keys(equip).length;
@@ -343,7 +352,7 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
     revisao.mesclas = Object.keys(mesclas).length;
     revisao.kmADefinir = Object.values(mesclas).filter((m) => m.aDefinir).length;
     revisao.excluidasTX = excluidasTX.length;
-    unidades[c] = { unidade: c, nome: u.nome, temDados: doMes.length > 0 || asMes.length > 0, revisao, dias: exibidos, ultimoDia, duplicadas: [...dups], espelhos: Object.fromEntries(espelhos), equipamentos: equip, mesclas, mescladas, excluidasTX, totais: { planejado, realizado, diferenca, dispersao,
+    unidades[c] = { unidade: c, nome: u.nome, linhasPlanilha, temDados: doMes.length > 0 || asMes.length > 0, revisao, dias: exibidos, ultimoDia, duplicadas: [...dups], espelhos: Object.fromEntries(espelhos), equipamentos: equip, mesclas, mescladas, excluidasTX, totais: { planejado, realizado, diferenca, dispersao,
       custo: par.cpk == null ? null : diferenca * Number(par.cpk), dentroMeta: dispersao == null ? null : dispersao >= -(Number(par.meta) || 0), cpk: par.cpk == null ? null : Number(par.cpk), cpkHerdadoDe: par.cpkHerdadoDe || null, meta: Number(par.meta) || 0.05 }, motoristas };
   }
   return { mes, unidades };

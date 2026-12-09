@@ -80,8 +80,8 @@ export function conectarModeloExportacao({ id, inputId, statusId, botaoId, execu
     if (!modelo) return;
     botao.disabled = true;
     try {
-      await executar(modelo);
-      status.textContent = `Arquivo exportado usando ${modelo.name}. O modelo salvo não foi alterado.`;
+      const aviso = await executar(modelo);
+      status.textContent = `Arquivo exportado usando ${modelo.name}. O modelo salvo não foi alterado.${typeof aviso === 'string' && aviso ? ` ${aviso}` : ''}`;
     } catch (e) { status.textContent = `Exportação não concluída: ${e.message}`; }
     botao.disabled = false;
   };

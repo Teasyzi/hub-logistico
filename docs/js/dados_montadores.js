@@ -8,8 +8,8 @@ import { db } from './firebase.js';
 import {
   collection, doc, getDoc, getDocs, query, where, writeBatch, setDoc,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
-import { registrarMudanca } from './dados_versoes.js?v=20261209-1';
+import { garantirAberto } from './dados_fechamento.js?v=20261209-2';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-2';
 
 const LOTE = 400;
 // O Firestore recusa "undefined": tira os campos vazios antes de gravar.

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Testes: exportação do KM igual à planilha</title>
+<!-- Abrir servido por code/tools/servir.ps1. Dados sintéticos (placas e nomes de teste).
+     ?modelo=/amostras/modelo_km.xlsm gera a planilha com o modelo oficial e grava em /amostras/saida/km_teste.xlsm
+     (mais km_esperado.json com os totais por dia), para conferir no Excel. Sem ?modelo, só os testes puros. -->
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<link rel="stylesheet" href="../../docs/css/hub.css">
+<body>
+<main><ul id="r"></ul><p id="fim">rodando…</p></main>
+<script type="module">
+const $r = document.getElementById('r');
+let ok_ = 0, falhas = 0;
+const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${cond ? '' : ` <code>${extra}</code>`}</li>`); };
+try {
+  const X = await import('../../docs/js/xlsm.js?v=20261209-2');
+  const EK = await import('../../docs/js/exportar_km.js?v=20261209-2');
+  const d = X.deslocarFormulaXlsm;
+  ok('fórmula: referências relativas descem', d('C2&L2', 3) === 'C5&L5');
+  ok('fórmula: coluna inteira e outra aba', d('VLOOKUP(F2,Planilha1!A:B,2,0)', 1) === 'VLOOKUP(F3,Planilha1!A:B,2,0)');
+  ok('fórmula: texto entre aspas fica', d('IF(M2="-",IF(G2>40,G2,"0"),G2-M2)', 1) === 'IF(M3="-",IF(G3>40,G3,"0"),G3-M3)');
+  ok('fórmula: linha fixa ($) não muda', d("SUMIFS(Consulta!$J:$J,Consulta!$M:$M,'Analise por dia'!$A$2,Consulta!$F:$F,'Analise por dia'!B$3)", 5) === "SUMIFS(Consulta!$J:$J,Consulta!$M:$M,'Analise por dia'!$A$2,Consulta!$F:$F,'Analise por dia'!B$3)");
+  ok('fórmula: nome de aba entre apóstrofos', d("SUMIF(Consulta!O:O,'CB NORTE'!A6,Consulta!J:J)", 1) === "SUMIF(Consulta!O:O,'CB NORTE'!A7,Consulta!J:J)");
+  ok('fórmula: coluna desloca (compartilhada na linha)', d('IFERROR(C5/C4-1,"-")', 0, 2) === 'IFERROR(E5/E4-1,"-")');
+  ok('fórmula: função com número no nome', d('LOG10(A1)+ATAN2(B1,C1)', 1) === 'LOG10(A2)+ATAN2(B2,C2)');
+
+  // Resultado sintético: 3 dias, 2 rotas e 2 abastecimentos por dia e unidade, um ajuste de cada tipo.
+  const dias = ['2026-11-03', '2026-11-04', '2026-11-05'], U = ['NORTE', 'SUL', 'CBAR', 'CCRT'];
+  const resultado = { unidades: {} }, esperado = {};
+  U.forEach((u, k) => {
+    const rotas = [], abast = [];
+    dias.forEach((dt, i) => {
+      for (let j = 0; j < 2; j++) rotas.push({ data: dt, rota: `ROTA TESTE ${j + 1}`, carga: `C${k}${i}${j}`, placa: `AAA${k}A${i}${j}`, veiculo: String(100 + j), motorista: `MOTORISTA TESTE ${j + 1}`, km: 100 * (k + 1) + 10 * i + j, ida: j === 0 ? 40 : 0 });
+      for (let j = 0; j < 2; j++) abast.push({ data: dt, km: 150 * (k + 1) + 7 * i + j, placa: `AAA${k}A${i}${j}`, veiculo: String(100 + j), motorista: `MOTORISTA TESTE ${j + 1}` });
+    });
+    const ajustes = [{ data: '2026-11-04', planejado: 10, realizado: 0 }, { data: '2026-11-05', planejado: 0, realizado: -5 }];
+    resultado.unidades[u] = { totais: { cpk: 2 + k / 10 }, linhasPlanilha: { rotas, abastecimentos: abast, ajustes } };
+    esperado[u] = Object.fromEntries(dias.map((dt) => [dt, {
+      planejado: rotas.filter((r) => r.data === dt).reduce((s, r) => s + r.km + r.ida, 0) + ajustes.filter((a) => a.data === dt).reduce((s, a) => s + a.planejado, 0),
+      realizado: abast.filter((a) => a.data === dt).reduce((s, a) => s + a.km, 0) + ajustes.filter((a) => a.data === dt).reduce((s, a) => s + a.realizado, 0),
+    }]));
+    esperado[u].cpk = 2 + k / 10;
+  });
+  const L = EK.linhasAbasKM(resultado);
+  ok('linhas: Consulta = abastecimentos + ajuste de realizado', L.Consulta.length === 4 * (6 + 1));
+  ok('linhas: Planejado Norte = rotas + ajuste de planejado', L['Planejado Norte'].length === 7 && L['Planejado Norte'][0].I === 40 && L['Planejado Norte'][0].B === EK.serialExcel('2026-11-03'));
+  ok('linhas: Barreiras leva km em L e ida em O', L['Planejado Barreiras'][0].L === 300 && L['Planejado Barreiras'][0].O === 40);
+  ok('linhas: Juazeiro leva o KM TOTAL em L', L['Planejado Juazeiro'][0].L === 440);
+  ok('linhas: Consulta pela unidade da planilha', L.Consulta.filter((x) => x.M === 'CB BAHIA').length === 7 && L.Consulta.some((x) => x.D === 'AJUSTE DO HUB' && x.J === -5));
+  ok('sem linhas do cálculo: avisa', (() => { try { EK.linhasAbasKM({ unidades: { NORTE: {} } }); return false; } catch (e) { return /linhas/.test(e.message); } })());
+
+  const modelo = new URLSearchParams(location.search).get('modelo');
+  if (modelo) {
+    const arq = await (await fetch(modelo, { cache: 'reload' })).blob();
+    const { blob, repostas } = await EK.exportarKM(arq, '2026-11', resultado, { baixar: false });
+    ok('fórmula reposta onde o modelo tinha número digitado (N5)', repostas.includes('N5'), repostas.join());
+    ok('exportação gerou o arquivo', blob.size > 100000, blob.size);
+    const z = await JSZip.loadAsync(blob), wb = await z.file('xl/workbook.xml').async('string');
+    ok('abas ocultas continuam ocultas', (wb.match(/state="hidden"/g) || []).length === 10 && /fullCalcOnLoad="1"/.test(wb));
+    const put = (nome, corpo) => fetch(`/amostras/saida/${nome}`, { method: 'PUT', body: corpo });
+    const r1 = await put('km_teste.xlsm', blob), r2 = await put('km_esperado.json', JSON.stringify(esperado));
+    ok('gravado para conferir no Excel', r1.status === 201 && r2.status === 201, `${r1.status} ${r2.status}`);
+  }
+} catch (e) { falhas++; $r.insertAdjacentHTML('beforeend', `<li>✕ ERRO ${e.message}<pre>${e.stack}</pre></li>`); }
+document.getElementById('fim').textContent = `${ok_} ok · ${falhas} falha(s)`;
+</script>

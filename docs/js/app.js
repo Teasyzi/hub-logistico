@@ -4,36 +4,36 @@ import { auth } from './firebase.js';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import * as D from './dados.js?v=20261209-1';
-import { lerArquivo, num } from './importar.js?v=20261209-1';
-import * as V from './views.js?v=20261209-1';
-import { hojeKM, conferirListagemKM } from './km.js?v=20261209-1';
-import { rotearPerdas } from './perdas_telas.js?v=20261209-1';
-import { rotearRetorno } from './retorno_telas.js?v=20261209-1';
-import { rotearFR } from './fillrate_telas.js?v=20261209-1';
-import { rotearTX } from './transportes_telas.js?v=20261209-1';
-import { rotearGV } from './gestao_telas.js?v=20261209-1';
-import { rotearRP } from './reprog_telas.js?v=20261209-1';
-import { rotearKPI } from './kpi_telas.js?v=20261209-1';
-import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261209-1';
-import { rotearCentral } from './central_telas.js?v=20261209-1';
-import { diasDoMes } from './calc.js?v=20261209-1';
-import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261209-1';
-import { exportarPES } from './exportar_pes.js?v=20261209-1';
-import { exportarMontagem } from './exportar_montagem.js?v=20261209-1';
-import { exportarKM } from './exportar_km.js?v=20261209-1';
-import { conectarModeloExportacao } from './modelos.js?v=20261209-1';
-import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261209-1';
-import { exportarMontadores } from './exportar_montadores.js?v=20261209-1';
-import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261209-1';
-import { baixarCargas } from './exportar_cargas.js?v=20261209-1';
-import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261209-1';
-import { leitoresPainel } from './dados_painel.js?v=20261209-1';
-import { gravarAjusteTX } from './dados_transportes.js?v=20261209-1';
-import { rotearFechamento, aplicarTravaFechamento } from './fechamento_telas.js?v=20261209-1';
-import { esquecerFechamentos } from './dados_fechamento.js?v=20261209-1';
-import { ouvirVersoes, pararVersoes } from './dados_versoes.js?v=20261209-1';
-import { afetaTela, textoMudancas } from './versoes.js?v=20261209-1';
+import * as D from './dados.js?v=20261209-2';
+import { lerArquivo, num } from './importar.js?v=20261209-2';
+import * as V from './views.js?v=20261209-2';
+import { hojeKM, conferirListagemKM } from './km.js?v=20261209-2';
+import { rotearPerdas } from './perdas_telas.js?v=20261209-2';
+import { rotearRetorno } from './retorno_telas.js?v=20261209-2';
+import { rotearFR } from './fillrate_telas.js?v=20261209-2';
+import { rotearTX } from './transportes_telas.js?v=20261209-2';
+import { rotearGV } from './gestao_telas.js?v=20261209-2';
+import { rotearRP } from './reprog_telas.js?v=20261209-2';
+import { rotearKPI } from './kpi_telas.js?v=20261209-2';
+import { rotearAgenda, cardAgenda } from './agenda_telas.js?v=20261209-2';
+import { rotearCentral } from './central_telas.js?v=20261209-2';
+import { diasDoMes } from './calc.js?v=20261209-2';
+import { INDICADORES_PES, lerNumTela, pctParaTela } from './pes.js?v=20261209-2';
+import { exportarPES } from './exportar_pes.js?v=20261209-2';
+import { exportarMontagem } from './exportar_montagem.js?v=20261209-2';
+import { exportarKM } from './exportar_km.js?v=20261209-2';
+import { conectarModeloExportacao } from './modelos.js?v=20261209-2';
+import { importarMontadoresArquivos, dadosMontadores, mesesMontadores, atualizacaoMontadores, calcularMontadores } from './montadores.js?v=20261209-2';
+import { exportarMontadores } from './exportar_montadores.js?v=20261209-2';
+import { ehConsultaCargas, lerConsultaCargas, montarFoto } from './cargas.js?v=20261209-2';
+import { baixarCargas } from './exportar_cargas.js?v=20261209-2';
+import { painelPrincipal, preencherPainel, ligarCopiarPainel } from './painel.js?v=20261209-2';
+import { leitoresPainel } from './dados_painel.js?v=20261209-2';
+import { gravarAjusteTX } from './dados_transportes.js?v=20261209-2';
+import { rotearFechamento, aplicarTravaFechamento } from './fechamento_telas.js?v=20261209-2';
+import { esquecerFechamentos } from './dados_fechamento.js?v=20261209-2';
+import { ouvirVersoes, pararVersoes } from './dados_versoes.js?v=20261209-2';
+import { afetaTela, textoMudancas } from './versoes.js?v=20261209-2';
 
 const $app = document.getElementById('app');
 const estado = { user: null, admin: false, modo: 'rascunho', visualizarComoVisitante: false, rotaAdminAntesDaVisita: null };
@@ -520,10 +520,11 @@ async function telaKMExportar(mes) {
   const topo = await topoKM('exportar', mes, `Exportar planilha · ${V.nomeMes(mes)}`);
   html(`${topo}<p>O modelo oficial fica salvo neste navegador. A exportação baixa uma cópia atualizada e preserva o arquivo original.</p>
 <div class="modelo-box"><label>MODELO OFICIAL (.XLSM)<br><input type="file" id="modeloKM" accept=".xlsm"></label><span id="modeloStatus" class="small"></span></div>
-<p><button class="btn" id="exportar" disabled>EXPORTAR ${V.nomeMes(mes)}</button></p><p class="small">Usa os dados atuais do rascunho e solicita recálculo das fórmulas ao abrir no Excel.</p>`);
+<p><button class="btn" id="exportar" disabled>EXPORTAR ${V.nomeMes(mes)}</button></p><p class="small">Preenche as abas de dados da planilha (Consulta e Planejado, que ficam ocultas) com as rotas e os abastecimentos do Hub; as fórmulas da Analise por dia continuam e o Excel recalcula ao abrir. O veículo 272 fica fora.</p>`);
   conectarModeloExportacao({ id:'km', inputId:'modeloKM', statusId:'modeloStatus', botaoId:'exportar', executar: async (modelo) => {
       const resultado = await D.calcularKMAoVivo(mes);
-      await exportarKM(modelo, mes, resultado);
+      const { repostas } = await exportarKM(modelo, mes, resultado);
+      return repostas.length ? `O modelo tinha números digitados por cima das fórmulas em ${repostas.length} célula(s) da Analise por dia (ex.: ${repostas.slice(0, 3).join(', ')}); as fórmulas foram repostas.` : '';
   }});
   ligarTopo((m) => `#/km/exportar/${m}`);
 }

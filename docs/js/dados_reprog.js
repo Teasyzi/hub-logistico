@@ -9,9 +9,9 @@
 // O publicado leva só códigos, cidade, dia de rota e dias (os leitores não veem nomes; ver ficha §11).
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { REVENDAS_RP, compactarDiaRP, expandirClientesRP, resumoRP } from './reprog.js?v=20261209-1';
-import { garantirAberto } from './dados_fechamento.js?v=20261209-1';
-import { registrarMudanca } from './dados_versoes.js?v=20261209-1';
+import { REVENDAS_RP, compactarDiaRP, expandirClientesRP, resumoRP } from './reprog.js?v=20261209-2';
+import { garantirAberto } from './dados_fechamento.js?v=20261209-2';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-2';
 
 const J = (s, d = {}) => (s ? JSON.parse(s) : d);
 const refDia = (u, dia) => doc(db, 'rp_dia', `${u}_${dia}`);
