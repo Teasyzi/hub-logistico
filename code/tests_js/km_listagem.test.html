@@ -4,7 +4,7 @@
 <!-- Abrir servido por HTTP a partir da raiz do repo. Com ?real=/amostras/KMS.xls também lê o arquivo real (não versionado)
      e mostra só os totais (sem placas nem nomes). -->
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="../../docs/css/hub.css?v=20261209-3">
+<link rel="stylesheet" href="../../docs/css/hub.css?v=20261209-4">
 <ul id="r"></ul><p id="fim">rodando…</p><div id="quadro"></div>
 <script type="module">
 const $r = document.getElementById('r');
@@ -12,9 +12,9 @@ let ok_ = 0, falhas = 0;
 const ok = (nome, cond, extra = '') => { cond ? ok_++ : falhas++; $r.insertAdjacentHTML('beforeend', `<li>${cond ? '✓' : '✕ FALHA'} ${nome}${!cond && extra ? ` <code>${String(extra).replace(/</g, '&lt;')}</code>` : ''}</li>`); };
 const J = JSON.stringify;
 try {
-  const I = await import('../../docs/js/importar.js?v=20261209-3');
-  const K = await import('../../docs/js/km.js?v=20261209-3');
-  const V = await import('../../docs/js/views.js?v=20261209-3');
+  const I = await import('../../docs/js/importar.js?v=20261209-4');
+  const K = await import('../../docs/js/km.js?v=20261209-4');
+  const V = await import('../../docs/js/views.js?v=20261209-4');
 
   // ---------------- numBR
   const casos = [['192,0', 192], ['1.295,0', 1295], ['368.170', 368170], ['7.654,0', 7654], ['87.052,260', 87052.26], ['R$591.813,01', 591813.01],

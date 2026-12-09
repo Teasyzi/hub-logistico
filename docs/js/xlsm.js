@@ -281,3 +281,49 @@ export function restaurarFormulasLinhaXlsm(ws, linha, deCol, ateCol) {
   }
   return repostas;
 }
+
+// ---------------------------------------------------------------- notas e textos do modelo
+// Tira as notas (comentários) da aba cujas células não passam em manter(ref): as do mês anterior, que ficariam
+// presas a linhas que agora são de outras rotas. Mexe no commentsN.xml e no desenho VML das notas.
+export async function removerNotasXlsm(modelo, folha, manter) {
+  const relsPath = folha.path.replace(/([^/]+)$/, '_rels/$1.rels'), relsArq = modelo.zip.file(relsPath);
+  if (!relsArq) return 0;
+  const rels = [...parseXml(await relsArq.async('string')).getElementsByTagNameNS(PKG_REL, 'Relationship')];
+  const alvo = (tipo) => { const r = rels.find((x) => x.getAttribute('Type').endsWith(`/${tipo}`)); return r ? new URL(r.getAttribute('Target'), `http://x/${folha.path}`).pathname.slice(1) : null; };
+  const pComentarios = alvo('comments'), pVml = alvo('vmlDrawing');
+  if (!pComentarios || !modelo.zip.file(pComentarios)) return 0;
+  const doc = parseXml(await modelo.zip.file(pComentarios).async('string'));
+  let tirados = 0;
+  for (const c of [...doc.getElementsByTagNameNS(MAIN, 'comment')]) if (!manter(c.getAttribute('ref'))) { c.parentNode.removeChild(c); tirados++; }
+  if (!tirados) return 0;
+  modelo.zip.file(pComentarios, new XMLSerializer().serializeToString(doc));
+  if (pVml && modelo.zip.file(pVml)) {
+    // O VML do Excel nem sempre é XML válido: cada nota é um <v:shape> com <x:Row> e <x:Column> (base 0).
+    const vml = await modelo.zip.file(pVml).async('string');
+    modelo.zip.file(pVml, vml.replace(/<v:shape [\s\S]*?<\/v:shape>/g, (s) => {
+      const r = s.match(/<x:Row>(\d+)<\/x:Row>/), c = s.match(/<x:Column>(\d+)<\/x:Column>/);
+      if (!/ObjectType="Note"/.test(s) || !r || !c) return s;
+      return manter(`${nomeColuna(Number(c[1]) + 1)}${Number(r[1]) + 1}`) ? s : '';
+    }));
+  }
+  return tirados;
+}
+
+// Tira espaços e quebras de linha do começo e do fim dos textos do modelo (sharedStrings). Nas planilhas coladas, um
+// nome vem como "NOME⏎" na tabela de apoio e o Hub grava "NOME": sem isto, os PROCV da planilha dão #N/D.
+export async function aparTextosXlsm(modelo) {
+  const arq = modelo.zip.file('xl/sharedStrings.xml');
+  if (!arq) return 0;
+  const doc = parseXml(await arq.async('string'));
+  let n = 0;
+  for (const si of [...doc.getElementsByTagNameNS(MAIN, 'si')]) {
+    const ts = [...si.getElementsByTagNameNS(MAIN, 't')].filter((t) => t.parentNode === si || t.parentNode.parentNode === si && t.parentNode.localName === 'r');
+    if (!ts.length) continue;
+    const antes = ts.map((t) => t.textContent).join('');
+    ts[0].textContent = ts[0].textContent.replace(/^\s+/, '');
+    ts.at(-1).textContent = ts.at(-1).textContent.replace(/\s+$/, '');
+    if (ts.map((t) => t.textContent).join('') !== antes) n++;
+  }
+  if (n) modelo.zip.file('xl/sharedStrings.xml', new XMLSerializer().serializeToString(doc));
+  return n;
+}

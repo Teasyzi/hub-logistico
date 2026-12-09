@@ -1,6 +1,6 @@
 // Cálculo puro do acompanhamento KM planejado × realizado.
-import { diasDoMes } from './calc.js?v=20261209-3';
-import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-3';
+import { diasDoMes } from './calc.js?v=20261209-4';
+import { aplicarVinculoKM } from './rotas_ns.js?v=20261209-4';
 
 export const UNIDADES_KM = {
   NORTE: { nome: 'CB Norte', local: 'MATRIZ', cor: 1 },
@@ -280,6 +280,8 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
   const { orfaos } = casarAjustesKM(rotas.map((r) => ({ unidade: r.unidade, chave: r.chave })), ajustes);
   const dias = diasDoMes(mes);
   const unidades = {};
+  const chavePlaca = (p) => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const veiculoDaPlaca = new Map(abastecimentos.filter((a) => a.placa && a.veiculo).map((a) => [chavePlaca(a.placa), a.veiculo]));
   for (const [c, u] of Object.entries(UNIDADES_KM)) {
     const par = { meta: 0.05, cpk: mes === '2026-11' ? CPK_NOV_2026[c] : null, ...(parametros[c] || {}) };
     const porDia = Object.fromEntries(dias.map((data) => [data, { data, planejado: 0, realizado: 0, kmRotas: 0, idaVolta: 0, rotas: 0, abastecimentos: 0, ajusteRealizado: 0, ajustePlanejado: 0, notas: [] }]));
@@ -313,8 +315,10 @@ export function calcularKM({ mes, rotas: rotasBrutas = [], abastecimentos = [], 
     // Linhas que formam o planejado e o realizado de cada dia, para a exportação preencher as abas de dados da
     // planilha (Planejado …, Consulta) e as fórmulas dela darem os mesmos números do Hub. Só admin (não vai no publicado).
     const linhasPlanilha = {
-      // rotas: o que veio da montagem/Resumo (motoristaRelatorio = nome como no relatório; motorista = nome do cadastro).
-      rotas: rs.filter((r) => porDia[r.data]).map((r) => ({ data: r.data, rota: r.area || r.carga || '', carga: r.carga || '', placa: r.placa || '', veiculo: r.veiculo || '',
+      // rotas, por data: o que veio da montagem/Resumo (motoristaRelatorio = nome como no relatório; motorista = nome do
+      // cadastro). Sem o nº do veículo (TAG) na rota, vale o da listagem de abastecimentos para a mesma placa.
+      rotas: rs.filter((r) => porDia[r.data]).sort((a, b) => a.data.localeCompare(b.data)).map((r) => ({ data: r.data, rota: r.area || r.carga || '', carga: r.carga || '', placa: r.placa || '',
+        veiculo: r.veiculo || veiculoDaPlaca.get(chavePlaca(r.placa)) || '',
         motorista: nomeMotoristaKM(r, busca) || r.motorista || '', motoristaRelatorio: r.motoristaOriginal ?? r.motorista ?? '', km: Number(r.km) || 0, ida: idaDe.get(r) || 0,
         ...Object.fromEntries(['cracha', 'entregas', 'volume', 'cubos', 'capCubos'].filter((k) => r[k] != null).map((k) => [k, r[k]])) })),
       // abastecimentos: a linha da listagem (as colunas que a importação guardou).

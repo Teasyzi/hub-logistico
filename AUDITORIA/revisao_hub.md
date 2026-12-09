@@ -162,3 +162,19 @@ Num computador com Python e com o `hub.ini` configurado:
   - **Dados importados antes desta versão:** essas colunas ficam em branco até reimportar a listagem e os Resumos do mês.
   - Conferido no Excel com a planilha de outubro como modelo: os valores diários batem, inclusive com um abastecimento do 272 de 999 km fora da soma.
   - Testes: `km_export.test.html` (22), `km_listagem.test.html` (34).
+- **2026-12-09 · Exportação do KM: aba Planejado Norte "bugada" (e as outras).**
+  - Reproduzido com os dados reais de outubro: lidos pela importação do Hub, calculados e exportados com a própria planilha como modelo (`code/tests_js/km_export_real.html`, só local).
+  - **Defeitos encontrados:**
+    - **Norte/Sul:** a coluna Q (nome completo) ia como valor, com o nome do cadastro, em vez da fórmula PROCV(F; Planilha1). A grafia diferente quebrava a ÁREA e a chave do PLANEJAMENTO (`#N/D`).
+    - **Barreiras:** os nomes na tabela de apoio da planilha têm quebra de linha no fim ("NOME⏎"); o Hub grava sem ela, e os PROCV davam `#N/D` (106 células).
+    - **Notas:** as 28 notas do mês anterior ficavam nas mesmas células, presas a outras rotas.
+    - **TAG:** vazia quando a rota não tinha o nº do veículo.
+    - **Ordem das rotas:** ficava a da importação, não a da data.
+  - **Correções:**
+    - Q fica com a fórmula da planilha.
+    - Os textos do modelo perdem espaço e quebra de linha no começo e no fim (`aparTextosXlsm`).
+    - As notas das colunas da tabela saem (`removerNotasXlsm`); as das tabelas de apoio ficam.
+    - A TAG, quando a rota não tem, vem da listagem (placa → nº do veículo).
+    - As rotas saem por data.
+  - **Resultado:** com os dados de outubro, a exportação tem os mesmos erros que a planilha original (só os 141 `#N/D` que já existem em Juazeiro), e os totais de Norte, Barreiras e Juazeiro batem. As diferenças que sobram são manuais: STATUS digitado "OK" por cima da fórmula.
+  - Teste: `km_export.test.html` (24).

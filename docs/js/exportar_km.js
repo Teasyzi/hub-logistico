@@ -9,8 +9,8 @@
 // As abas continuam ocultas como no modelo, e o Excel recalcula tudo ao abrir.
 import {
   abrirModeloXlsm, lerAbaXlsm, definirNumeroSeExistirXlsm, definirNumeroCriandoXlsm, definirTextoSeExistirXlsm, baixarModeloXlsm,
-  preencherTabelaXlsm, restaurarFormulasLinhaXlsm,
-} from './xlsm.js?v=20261209-3';
+  preencherTabelaXlsm, restaurarFormulasLinhaXlsm, removerNotasXlsm, aparTextosXlsm,
+} from './xlsm.js?v=20261209-4';
 
 export const serialExcel = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86400000);
 const colunaDia = (dia) => {
@@ -27,13 +27,14 @@ const AJUSTE = 'AJUSTE DO HUB';
 // Unidade do Hub → aba de planejado, "Nome Local Custo" (Consulta!M), local e célula do CPK na Analise por dia.
 // colunas = colunas da tabela de dados (as de apoio, mais à direita, ficam); semFormula = fórmulas do modelo que não
 // valem para as linhas novas (na de Juazeiro, M/N/O da linha 2 apontam para a linha 25).
-// Norte/Sul: F = motorista como veio na montagem, Q = nome do cadastro (o que o Hub usa); I = ida e volta do Hub.
+// Norte/Sul: F = motorista como veio na montagem (Q, nome completo, é a fórmula da planilha: PROCV na Planilha1);
+// I = ida e volta do Hub.
 // Barreiras/Juazeiro: C:L = as colunas do Resumo Geral (carga, veículo, crachá, motorista, área, entregas, volume,
 // cubos, cap cubos, distância); O (Barreiras) = ida e volta do Hub; L (Juazeiro) = KM TOTAL com a ida e volta.
 const vazioSeNulo = (v) => (v == null ? '' : v);
 const colunasResumo = (r) => ({ C: r.carga, D: r.veiculo || r.placa, E: vazioSeNulo(r.cracha), F: r.motoristaRelatorio || r.motorista, G: r.rota,
   H: vazioSeNulo(r.entregas), I: vazioSeNulo(r.volume), J: vazioSeNulo(r.cubos), K: vazioSeNulo(r.capCubos) });
-const linhaNS = (r) => ({ B: serialExcel(r.data), C: r.rota, D: r.placa, E: num(r.veiculo), F: r.motoristaRelatorio || r.motorista, G: r.km, I: r.ida, Q: r.motorista });
+const linhaNS = (r) => ({ B: serialExcel(r.data), C: r.rota, D: r.placa, E: num(r.veiculo), F: r.motoristaRelatorio || r.motorista, G: r.km, I: r.ida });
 export const ABAS_KM = {
   NORTE: { aba: 'Planejado Norte', custo: 'CB NORTE', local: 'MATRIZ', cpk: 'AZ3', colunas: 'A B C D E F G H I J K L M N O P Q R', linha: linhaNS },
   SUL: { aba: 'Planejado Sul', custo: 'CB SUL', local: 'FILIAL II', cpk: 'AZ4', colunas: 'A B C D E F G H I J K L M N O P Q R', linha: linhaNS },
@@ -96,6 +97,8 @@ export async function exportarKM(arquivoModelo, mes, resultado, { baixar = true 
   const analise = await lerAbaXlsm(modelo, 'Analise por dia');
   const folhas = [analise];
   const repostas = preencherAnalise(analise.xml, mes, resultado);
+  // Textos da planilha sem espaço/quebra no fim, como o Hub grava (senão os PROCV por nome dão #N/D).
+  await aparTextosXlsm(modelo);
   const consulta = await lerAbaXlsm(modelo, 'Consulta');
   preencherTabelaXlsm(consulta.xml, { colunas: 'B C D E F G H I J K L M N O'.split(' '), linhaInicio: 4, linhas: linhas.Consulta });
   definirNumeroSeExistirXlsm(consulta.xml, 'B2', serialExcel(`${mes}-01`));
@@ -103,6 +106,9 @@ export async function exportarKM(arquivoModelo, mes, resultado, { baixar = true 
   for (const cfg of Object.values(ABAS_KM)) {
     const f = await lerAbaXlsm(modelo, cfg.aba);
     preencherTabelaXlsm(f.xml, { colunas: cfg.colunas.split(' '), linhaInicio: 2, linhas: linhas[cfg.aba], semFormula: cfg.semFormula || [] });
+    // Notas do mês anterior nas linhas da tabela saem; as das tabelas de apoio, à direita, ficam.
+    const naTabela = new Set(cfg.colunas.split(' '));
+    await removerNotasXlsm(modelo, f, (ref) => !(naTabela.has(ref.match(/^[A-Z]+/)[0]) && Number(ref.match(/\d+$/)[0]) >= 2));
     folhas.push(f);
   }
   const blob = await baixarModeloXlsm(modelo, folhas, `KM Planejado x Realizado - ${MESES[+mes.slice(5, 7) - 1]}.xlsm`, { baixar });

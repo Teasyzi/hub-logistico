@@ -3,8 +3,8 @@
 // historico: [{acao: 'fechou'|'reabriu', mes, em, por, motivo?, fonte?}]: reabrir apaga o "fechados" do mês e deixa o registro.
 import { db, auth } from './firebase.js';
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath, arrayUnion } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { FECHAMENTO, fechamentoPorId, mesesFechados } from './fechamento.js?v=20261209-3';
-import { registrarMudanca } from './dados_versoes.js?v=20261209-3';
+import { FECHAMENTO, fechamentoPorId, mesesFechados } from './fechamento.js?v=20261209-4';
+import { registrarMudanca } from './dados_versoes.js?v=20261209-4';
 
 const NOMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const nomeMes = (m) => `${NOMES[+m.slice(5, 7) - 1]}/${m.slice(0, 4)}`;

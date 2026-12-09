@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>KM: exportação com uma planilha real (só local)</title>
+<!-- Servido por code/tools/servir.ps1. ?arq=/amostras/<planilha preenchida>.xlsm&mes=AAAA-MM
+     Lê as abas Planejado e Consulta da planilha como o Hub importa, calcula o KM, exporta usando a própria planilha
+     como modelo e grava em /amostras/saida/km_real.xlsm para abrir no Excel. Não mostra nomes. -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<body><pre id="r">rodando…</pre>
+<script type="module">
+const q = new URLSearchParams(location.search), out = [];
+try {
+  const I = await import('../../docs/js/importar.js?v=20261209-4');
+  const K = await import('../../docs/js/km.js?v=20261209-4');
+  const EK = await import('../../docs/js/exportar_km.js?v=20261209-4');
+  const mes = q.get('mes') || '2026-10';
+  const arq = await (await fetch(q.get('arq'), { cache: 'reload' })).blob();
+  const wb = XLSX.read(await arq.arrayBuffer(), { cellDates: false });
+  const rotas = I.lerPlanejamentoHistoricoKM(wb).filter((r) => r.data?.startsWith(mes));
+  const abastecimentos = I.lerConsultaHistoricoKM(wb).filter((a) => a.data?.startsWith(mes));
+  const iv = I.lerIdaVoltaHistoricoKM(wb);
+  const parametros = Object.fromEntries(['NORTE', 'SUL', 'CBAR', 'CCRT'].map((u) => [u, { ...(iv[u] || {}), cpk: 2, meta: 0 }]));
+  const res = K.calcularKM({ mes, rotas, abastecimentos, parametros, hoje: '2026-12-09' });
+  for (const [u, d] of Object.entries(res.unidades)) {
+    const lp = d.linhasPlanilha;
+    out.push(`${u}: rotas ${lp.rotas.length}, abastecimentos ${lp.abastecimentos.length} (+${lp.abastecimentosFora?.length || 0} fora), planejado ${Math.round(d.totais?.planejado)}, realizado ${Math.round(d.totais?.realizado)}`);
+  }
+  const { blob } = await EK.exportarKM(arq, mes, res, { baixar: false });
+  const r = await fetch('/amostras/saida/km_real.xlsm', { method: 'PUT', body: blob });
+  out.push(`gravado: ${r.status} (${blob.size} bytes)`);
+} catch (e) { out.push(`ERRO ${e.message}\n${e.stack}`); }
+document.getElementById('r').textContent = out.join('\n');
+</script>
